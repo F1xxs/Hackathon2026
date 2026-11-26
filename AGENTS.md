@@ -31,6 +31,13 @@ Avoid adding infrastructure, abstractions, or dependencies before they are neede
 - Run relevant checks before reporting completion; state anything not verified.
 - Add focused tests as application behavior grows.
 
+## Branches and commits
+
+- Before starting a new feature, create a separate branch from the latest `develop`. Do not implement features directly on `develop` or `main`.
+- Use descriptive branch names in the form `feature/<short-kebab-case-description>`, such as `feature/user-registration` or `feature/dashboard-filters`.
+- Keep commits focused on one logical change. Write clear, descriptive commit messages that explain what changed; include why when it is not obvious.
+- Use Conventional Commit messages such as `feat(auth): add user registration` or `fix(api): validate missing request fields`. Avoid vague messages such as `updates`, `changes`, or `fix stuff`.
+
 ## graphify
 
 - **graphify** (`~/.Codex/skills/graphify/SKILL.md`) turns input into a knowledge graph.
