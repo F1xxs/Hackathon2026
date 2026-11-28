@@ -1,0 +1,379 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  DEFAULT_SUBJECT_ID,
+  fetchDashboard,
+  fetchInsights,
+  fetchSubjects,
+  fetchTests,
+  StatsApiError,
+  USE_MOCKS,
+} from './api'
+import {
+  browserTimezone,
+  formatDateTime,
+  periodForWeeks,
+  previousPeriod,
+  weekOptions,
+  weekPeriods,
+  type WeekCount,
+} from './format'
+import { ActivitySection } from './sections/ActivitySection'
+import { ClustersSection } from './sections/ClustersSection'
+import { InsightsSection } from './sections/InsightsSection'
+import { KpiTiles } from './sections/KpiTiles'
+import { TestQuestionsSection } from './sections/TestQuestionsSection'
+import { TestsSection } from './sections/TestsSection'
+import { TopicsSection } from './sections/TopicsSection'
+import { WeeklyResultsSection, type WeekResult } from './sections/WeeklyResultsSection'
+import type { AnalyticsResponse, Dashboard, Insights, Rate, StatsQuery, Subject } from './types'
+
+const INSIGHTS_POLL_MS = 15_000
+
+type Tab = 'overview' | 'tests'
+
+type SubjectsState =
+  | { status: 'loading' }
+  | { status: 'error'; error: unknown }
+  | { status: 'ready'; subjects: Subject[] }
+
+/**
+ * Teacher statistics. The teacher first picks one of the subjects they
+ * manage; every metric below is scoped to that subject.
+ */
+export function StatisticsPage() {
+  const [subjectsState, setSubjectsState] = useState<SubjectsState>({ status: 'loading' })
+  const [subjectsAttempt, setSubjectsAttempt] = useState(0)
+  const [chosenId, setChosenId] = useState<string | null>(subjectFromUrl)
+  const [weeks, setWeeks] = useState<WeekCount>(5)
+  const [tab, setTab] = useState<Tab>('overview')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchSubjects({ signal: controller.signal })
+      .then((subjects) => setSubjectsState({ status: 'ready', subjects }))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setSubjectsState({ status: 'error', error })
+      })
+    return () => controller.abort()
+  }, [subjectsAttempt])
+
+  const subjects = subjectsState.status === 'ready' ? subjectsState.subjects : []
+  // Fall back to the configured or first subject when the URL names none
+  // (or one the teacher cannot see).
+  const subject =
+    subjects.find((item) => item.id === chosenId) ??
+    subjects.find((item) => item.id === DEFAULT_SUBJECT_ID) ??
+    subjects[0] ??
+    null
+
+  function chooseSubject(id: string) {
+    setChosenId(id)
+    const url = new URL(window.location.href)
+    url.searchParams.set('subject', id)
+    window.history.replaceState(null, '', url)
+  }
+
+  return (
+    <div className="stats">
+      <div className="stats-main">
+        <header className="stats-header">
+          <div className="stats-header__title">
+            <h1>Statistics</h1>
+            <p>
+              {subject ? `${subject.name}: ` : ''}collected by AI from test answers and student
+              questions.
+              {USE_MOCKS && <span className="stats-chip stats-chip--plain">Sample data</span>}
+            </p>
+          </div>
+
+          <div className="stats-controls">
+            {subjects.length > 0 && subject && (
+              <label className="stats-dropdown stats-dropdown--subject">
+                <span className="visually-hidden">Subject</span>
+                <select value={subject.id} onChange={(event) => chooseSubject(event.target.value)}>
+                  {subjects.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="stats-tabs" role="tablist" aria-label="Statistics view">
+              <TabButton id="overview" current={tab} onSelect={setTab}>
+                Overview by week
+              </TabButton>
+              <TabButton id="tests" current={tab} onSelect={setTab}>
+                Tests &amp; topics
+              </TabButton>
+            </div>
+            <label className="stats-dropdown">
+              <span className="visually-hidden">Period</span>
+              <select
+                value={weeks}
+                onChange={(event) => setWeeks(Number(event.target.value) as WeekCount)}
+              >
+                {weekOptions.map((count) => (
+                  <option key={count} value={count}>
+                    Last {count} weeks
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </header>
+
+        {subjectsState.status === 'loading' && (
+          <p className="stats-card stats-state" role="status">
+            Loading your subjects…
+          </p>
+        )}
+
+        {subjectsState.status === 'error' && (
+          <ErrorPanel
+            error={subjectsState.error}
+            fallback="Your subjects could not be loaded. Check that the backend is running."
+            onRetry={() => setSubjectsAttempt((value) => value + 1)}
+          />
+        )}
+
+        {subjectsState.status === 'ready' && !subject && (
+          <p className="stats-card stats-state">
+            You do not manage any subjects yet. Statistics appear here once a subject is assigned
+            to you.
+          </p>
+        )}
+
+        {subject && (
+          // A new key per subject resets filters, lists, and loaded data.
+          <SubjectDashboard key={subject.id} subjectId={subject.id} weeks={weeks} tab={tab} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function subjectFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get('subject')
+}
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'error'; error: unknown }
+  | { status: 'ready'; response: AnalyticsResponse<Dashboard> }
+
+/** Weekly test results plus the accuracy of the period before the selected one. */
+interface Trend {
+  weeks: WeekResult[]
+  previousAccuracy: Rate
+}
+
+/** A result remembered together with the request it answers. */
+interface Keyed<T> {
+  key: string
+  value: T
+}
+
+interface SubjectDashboardProps {
+  subjectId: string
+  weeks: WeekCount
+  tab: Tab
+}
+
+function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
+  const [reloadKey, setReloadKey] = useState(0)
+  const [result, setResult] = useState<Keyed<LoadState> | null>(null)
+  const [trend, setTrend] = useState<Keyed<Trend | 'error'> | null>(null)
+  const [polledInsights, setPolledInsights] = useState<Keyed<Insights> | null>(null)
+
+  const query = useMemo<StatsQuery>(
+    () => ({
+      subjectId,
+      period: periodForWeeks(weeks),
+      bucket: 'week',
+      timezone: browserTimezone(),
+    }),
+    [subjectId, weeks],
+  )
+  const requestKey = `${weeks}|${reloadKey}`
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchDashboard(query, { signal: controller.signal })
+      .then((response) => setResult({ key: requestKey, value: { status: 'ready', response } }))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setResult({ key: requestKey, value: { status: 'error', error } })
+        }
+      })
+    return () => controller.abort()
+  }, [query, requestKey])
+
+  // A result for an earlier filter choice is stale, so show loading instead.
+  const state: LoadState = result?.key === requestKey ? result.value : { status: 'loading' }
+  const dashboard = state.status === 'ready' ? state.response.data : null
+  const insights =
+    polledInsights?.key === requestKey ? polledInsights.value : (dashboard?.insights ?? null)
+  const currentTrend = trend?.key === requestKey ? trend.value : null
+
+  // Weekly results reuse the tests endpoint once per week bucket, plus once
+  // for the previous period to compare against.
+  const weekStarts = dashboard?.activity.series.map((bucket) => bucket.date).join(',') ?? ''
+  useEffect(() => {
+    if (!weekStarts) return
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    const starts = weekStarts.split(',')
+    Promise.all([
+      Promise.all(weekPeriods(query.period, starts).map((period) => fetchTests(query, period, options))),
+      fetchTests(query, previousPeriod(query.period), options),
+    ])
+      .then(([weekly, previous]) => {
+        setTrend({
+          key: requestKey,
+          value: {
+            weeks: weekly.map((response, index) => ({
+              weekStart: starts[index],
+              accuracy: response.data.summary.first_attempt.accuracy,
+              answered: response.data.summary.answered_count,
+            })),
+            previousAccuracy: previous.data.summary.first_attempt.accuracy,
+          },
+        })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTrend({ key: requestKey, value: 'error' })
+      })
+    return () => controller.abort()
+  }, [query, requestKey, weekStarts])
+
+  // The AI summary may still be generating while every other metric is ready.
+  const insightsPending = insights?.status === 'pending'
+  useEffect(() => {
+    if (!insightsPending) return
+    const controller = new AbortController()
+    const timer = setInterval(() => {
+      fetchInsights(query, { signal: controller.signal })
+        .then((response) => setPolledInsights({ key: requestKey, value: response.data }))
+        .catch(() => {
+          // Keep showing the pending state; the next tick retries.
+        })
+    }, INSIGHTS_POLL_MS)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  }, [insightsPending, query, requestKey])
+
+  const topicNames = useMemo(
+    () => new Map(dashboard?.topics.items.map((topic) => [topic.topic_id, topic.name]) ?? []),
+    [dashboard],
+  )
+  const reload = () => setReloadKey((key) => key + 1)
+
+  return (
+    <>
+      {state.status === 'loading' && (
+        <p className="stats-card stats-state" role="status">
+          Loading statistics…
+        </p>
+      )}
+
+      {state.status === 'error' && (
+        <ErrorPanel
+          error={state.error}
+          fallback="The statistics could not be loaded. Check that the backend is running."
+          onRetry={reload}
+        />
+      )}
+
+      {dashboard && tab === 'overview' && (
+        <main id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" className="stats-grid">
+          <KpiTiles
+            dashboard={dashboard}
+            insights={insights ?? dashboard.insights}
+            previousAccuracy={
+              currentTrend && currentTrend !== 'error' ? currentTrend.previousAccuracy : null
+            }
+          />
+          <WeeklyResultsSection
+            weeks={currentTrend && currentTrend !== 'error' ? currentTrend.weeks : null}
+            failed={currentTrend === 'error'}
+            onRetry={reload}
+          />
+          <TopicsSection topics={dashboard.topics} />
+          <InsightsSection insights={insights ?? dashboard.insights} />
+          <ClustersSection
+            query={query}
+            initialPage={dashboard.question_clusters}
+            topics={dashboard.topics.items}
+          />
+          <ActivitySection activity={dashboard.activity} />
+        </main>
+      )}
+
+      {dashboard && tab === 'tests' && (
+        <main id="panel-tests" role="tabpanel" aria-labelledby="tab-tests" className="stats-grid">
+          <TestsSection tests={dashboard.tests} />
+          <TestQuestionsSection query={query} topics={dashboard.topics.items} topicNames={topicNames} />
+        </main>
+      )}
+
+      {state.status === 'ready' && (
+        <p className="stats-updated">Updated {formatDateTime(state.response.updated_at)}</p>
+      )}
+    </>
+  )
+}
+
+function TabButton({
+  id,
+  current,
+  onSelect,
+  children,
+}: {
+  id: Tab
+  current: Tab
+  onSelect: (tab: Tab) => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      id={`tab-${id}`}
+      aria-selected={current === id}
+      aria-controls={`panel-${id}`}
+      className="stats-tabs__tab"
+      onClick={() => onSelect(id)}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ErrorPanel({
+  error,
+  fallback,
+  onRetry,
+}: {
+  error: unknown
+  fallback: string
+  onRetry: () => void
+}) {
+  let message = fallback
+  if (error instanceof StatsApiError) {
+    if (error.status === 401) message = 'Sign in as a teacher to see these statistics.'
+    else if (error.status === 403 || error.status === 404)
+      message = 'You do not have access to statistics for this subject.'
+    else message = error.message
+  }
+  return (
+    <div className="stats-card stats-state" role="alert">
+      <p>{message}</p>
+      <button type="button" className="stats-button" onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  )
+}
