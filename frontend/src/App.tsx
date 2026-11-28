@@ -36,6 +36,9 @@ function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onC
   const [collapsed, setCollapsed] = useState<string[]>([])
   const query = search.trim().toLowerCase()
   const groups = subjects.map(subject => ({ subject, chats: chats.filter(chat => chat.subjectId === subject.id && `${subject.title} ${chat.title}`.toLowerCase().includes(query)) }))
+  const pinned = groups.flatMap(group => group.chats.filter(chat => chat.saved))
+  const hasPins = chats.some(chat => chat.saved)
+  const pinsExpanded = !collapsed.includes('pinned')
   return <>
     <div className="sidebar-brand">
       <a href="#/" className="wordmark" aria-label="Folio home" onClick={onNavigate}><BrandMark /><span translate="no">folio</span></a>
@@ -44,6 +47,16 @@ function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onC
     <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
+      <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
+        <button className="subject-toggle" id={`${treeId}-pinned`} aria-expanded={pinsExpanded} aria-controls={`${treeId}-pinned-list`} onClick={() => setCollapsed(current => current.includes('pinned') ? current.filter(id => id !== 'pinned') : [...current, 'pinned'])}>
+          <Icon name="bookmark" /><span className="subject-name">Pinned chats</span><span className="subject-toggle-sign" aria-hidden="true">{pinsExpanded ? '−' : '+'}</span>
+        </button>
+        <div id={`${treeId}-pinned-list`} hidden={!pinsExpanded}>
+          {pinned.length > 0 ? <ul className="chat-list">{pinned.map(chat => <li key={chat.id}>
+            <a href={chatHref(chat.id)} className={`chat-link${chat.id === activeId ? ' is-active' : ''}`} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>
+          </li>)}</ul> : <p className="pinned-empty">{hasPins && query ? 'No pinned chats match your search.' : 'Use the bookmark in a chat to pin it here.'}</p>}
+        </div>
+      </section>
       <p className="nav-label">Your subjects</p>
       {groups.filter(group => !query || group.chats.length > 0).map(({ subject, chats: items }) => {
         const expanded = !collapsed.includes(subject.id)
@@ -211,6 +224,7 @@ function App({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }
   }
 
   const closeSidebar = () => mobileSidebarRef.current?.close()
+  const toggleSaved = (id: string) => setChats(current => current.map(chat => chat.id === id ? { ...chat, saved: !chat.saved } : chat))
   const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), user }
 
   return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}>
@@ -222,7 +236,7 @@ function App({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }
         <button className="icon-button show-sidebar" aria-label="Show sidebar" onClick={() => { if (window.matchMedia('(max-width: 760px)').matches) mobileSidebarRef.current?.showModal(); else setSidebarHidden(false) }}><Icon name="panel" /></button>
         <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? activeChat?.id === 'photosynthesis' ? 'Photosynthesis' : 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
         <div className="header-actions">
-        {activeChat && <button className={`icon-button bookmark-button${activeChat.saved ? ' is-saved' : ''}`} aria-label={activeChat.saved ? 'Unsave chat' : 'Save chat'} aria-pressed={!!activeChat.saved} onClick={() => setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, saved: !chat.saved } : chat))}><Icon name="bookmark" /></button>}
+        {activeChat && <button className={`icon-button bookmark-button${activeChat.saved ? ' is-saved' : ''}`} aria-label={activeChat.saved ? 'Unpin chat' : 'Pin chat'} title={activeChat.saved ? 'Unpin chat' : 'Pin chat'} aria-pressed={!!activeChat.saved} onClick={() => toggleSaved(activeChat.id)}><Icon name="bookmark" /></button>}
         <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />}

@@ -36,8 +36,10 @@ Run the backend and database for authentication to work.
 
 The subject catalog, materials, and sample answer currently come from
 `frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
-reload. AI replies, activity generation, and student-facing
-subject/material APIs are not connected to this workspace yet. Do not expose the backend's privileged
+reload. The bookmark button adds a chat to Pinned chats above the sidebar's subject
+list; pins follow the current in-memory chat session and reset on reload.
+AI replies, activity generation, and student-facing subject/material APIs are not
+connected to this workspace yet. Do not expose the backend's privileged
 API keys in browser code. Fonts and Figma SVG assets are bundled locally.
 Backend files are grouped by responsibility:
 
