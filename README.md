@@ -16,29 +16,16 @@ file ingestion/downloads, saved links, and semantic agent retrieval.
 
 ### Frontend preview
 
-The Folio frontend follows the Figma study workspace: choose a subject before
-starting a chat, or open an existing conversation from the sidebar. Activity cards
-offer tests, flashcards, and summaries; choosing a teacher material fills an
-editable request in the composer. Enter sends, Shift+Enter adds a line, and
-Ctrl/Cmd+K searches chats. Subject names expand and collapse the conversation tree.
-Use the theme button in the top-right corner to switch between light and dark
-themes; the choice is saved in this browser. Open general Settings from the
-profile at the bottom of the sidebar. Each theme has five
-editable base colors in `frontend/src/index.css`; supporting shades derive from
-those values.
+The Folio web chat uses real accounts, enrolled subjects, and saved conversations.
+Sign in, choose a subject, and optionally select an active local project above the
+composer. The AI can read and search that project through MCP. Changing projects
+starts a new conversation; disconnected projects require a new connection and chat.
+Replies appear when complete. Refreshing restores saved conversations.
 
-The login (`#/login`) and registration (`#/register`) pages use the backend's
-`/api/auth` endpoints. Registration creates a student account and returns to
-sign-in. Existing sessions are restored through `/api/auth/me`; Settings shows
-the current user's details and provides sign-out. The session cookie is HttpOnly,
-and the CSRF token stays in memory. Passwords are never saved in browser storage.
-Run the backend and database for authentication to work.
+Teachers can create subjects and share join codes; students use those codes to
+enroll. Practice tests and answer grading are connected to the backend. Theme
+settings stay in the browser. Material browsing remains outside this chat integration.
 
-The subject catalog, materials, and sample answer currently come from
-`frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
-reload. AI replies, activity generation, and student-facing
-subject/material APIs are not connected to this workspace yet. Do not expose the backend's privileged
-API keys in browser code. Fonts and Figma SVG assets are bundled locally.
 Backend files are grouped by responsibility:
 
 ```text
@@ -225,20 +212,27 @@ as development dependencies; `make -C backend fix` applies lint fixes and format
 
 ### Remote codebase connection
 
-With the backend and database running, log in through `/api/auth/login` and use
-its `session` cookie value as `REMOTE_CONNECT_TOKEN`. From the repository root:
+With the backend and database running, run from the repository root:
 
 ```sh
-export REMOTE_CONNECT_TOKEN='<your-session-token>'
 make -C backend connect DIR=/absolute/path/to/project
 ```
 
-The CLI prints an MCP URL. Configure the AI's MCP client to use it with
+Enter the same account email and password used on the website. The password is
+hidden and credentials stay in memory for this run. Keep the CLI running, then
+select its project in the web chat. For deployments where the login origin differs
+from the backend URL, use the CLI's `--origin` option with an allowed website origin.
+`REMOTE_CONNECT_TOKEN` can still supply an existing user session token.
+
+The CLI also prints an MCP URL for external agents. Configure their MCP client with
 `Authorization: Bearer <your-session-token>` for the same user. Remote-connect
 validates the existing account sessions; expired or logged-out sessions are rejected.
 Mock tokens and knowledge-service API keys are not accepted. The backend relays MCP
 requests over the CLI's outbound WebSocket; no local listening port is needed.
-Chat integration is separate.
+The web chat executes model-requested tools through the backend's existing MCP
+session. Tool calls and context are bounded; raw tool results are not stored in chat
+history, but saved AI answers may quote code. Relevant file contents are sent to the
+configured LLM provider when the AI reads them.
 
 All files inside the selected directory are in scope. Access is read-only, symlinks
 are blocked, and reads/searches are bounded. The CLI currently supports macOS and

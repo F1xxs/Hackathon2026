@@ -1,3 +1,4 @@
+import { ApiClient } from './ApiClient'
 // Shared low-level HTTP helper for the newer feature modules (subjects,
 // materials, tutor). auth/api.ts and statistics/api.ts predate this and keep
 // their own request helpers; left untouched on purpose.
@@ -47,6 +48,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (options.signal?.aborted) throw error
     throw new ApiError(0, 'network_error', 'Unable to reach the server. Check your connection and try again.')
   }
+  if (response.status === 401) window.dispatchEvent(new Event('session-expired'))
   if (!response.ok) throw await toApiError(response)
   if (response.status === 204) return undefined as T
   try {
@@ -72,6 +74,7 @@ export async function apiUpload<T>(
     if (signal?.aborted) throw error
     throw new ApiError(0, 'network_error', 'Unable to reach the server. Check your connection and try again.')
   }
+  if (response.status === 401) window.dispatchEvent(new Event('session-expired'))
   if (!response.ok) throw await toApiError(response)
   return (await response.json()) as T
 }
@@ -97,3 +100,5 @@ async function toApiError(response: Response): Promise<ApiError> {
 export function newClientId(): string {
   return crypto.randomUUID()
 }
+
+export const api = new ApiClient()

@@ -12,12 +12,17 @@ from backend.remote_connect.auth import CurrentUser, authenticate
 from backend.remote_connect.models import ConnectionInfo, RegisterConnection
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.remote_connect.transport import websocket_transport
+from backend.api.accounts import CurrentUser as BrowserUser
 
 logger = logging.getLogger(__name__)
 
 
 def create_router(registry: ConnectionRegistry) -> APIRouter:
     router = APIRouter(prefix="/api/remote-connect", tags=["remote-connect"])
+
+    @router.get("/projects")
+    async def list_projects(user: BrowserUser) -> list[ConnectionInfo]:
+        return registry.list_for(user["id"])
 
     @router.get("/connections")
     async def list_connections(user_id: CurrentUser) -> list[ConnectionInfo]:

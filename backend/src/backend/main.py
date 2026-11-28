@@ -29,6 +29,8 @@ from backend.remote_connect.router import create_router
 from backend.services.embeddings import EmbeddingError, Embeddings
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
+from backend.services.chat_completion import ChatCompletion
+from backend.services.project_tutor import ProjectTutor
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -66,6 +68,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         worker = IndexWorker(database, embeddings, settings)
         app.state.knowledge = KnowledgeService(database, embeddings, settings)
         app.state.llm = LLM(settings)
+        completion = ChatCompletion(settings)
+        app.state.project_tutor = ProjectTutor(registry, completion)
         app.state.tutor_worker = TutorWorker(database, app.state.llm)
         if settings.worker_enabled:
             worker.start()
@@ -79,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await run_in_threadpool(worker.close)
             embeddings.close()
             app.state.llm.close()
+            await completion.close()
             database.pool.close()
 
     app = FastAPI(
@@ -88,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         form_limits={"max_files": settings.max_files_per_request, "max_fields": 10},
     )
     app.state.settings = settings
+    app.state.connections = registry
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, exc: ApiError) -> JSONResponse:
@@ -124,7 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats")):
+        if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats", "/api/remote-connect")):
             codes = {
                 404: "not_found",
                 405: "method_not_allowed",
@@ -150,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         response = await call_next(request)
-        if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats")):
+        if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats", "/api/remote-connect")):
             response.headers["Cache-Control"] = "no-store"
             middleware_note(request, "private_responses", "set Cache-Control: no-store")
         else:

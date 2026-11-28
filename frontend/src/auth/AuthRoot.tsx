@@ -39,6 +39,16 @@ export default function AuthRoot() {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
+  useEffect(() => {
+    const expired = () => {
+      returnRoute.current = window.location.hash.slice(1) || '/'
+      setSession(null)
+      window.location.hash = '/login'
+    }
+    window.addEventListener('session-expired', expired)
+    return () => window.removeEventListener('session-expired', expired)
+  }, [])
+
   function signedIn(value: AuthSession) {
     setSession(value)
     setRegisteredEmail('')

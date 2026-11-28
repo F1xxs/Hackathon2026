@@ -18,7 +18,7 @@ sync: ## Install locked runtime and development dependencies
 run: ## Run the backend with auto-reload
 	$(UV) run uvicorn backend.main:app --reload
 
-connect: ## Connect DIR read-only using REMOTE_CONNECT_TOKEN; optionally set BACKEND_URL
+connect: ## Connect DIR read-only; prompts for login unless REMOTE_CONNECT_TOKEN is set
 	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)"
 
 package: ## Build the Python package

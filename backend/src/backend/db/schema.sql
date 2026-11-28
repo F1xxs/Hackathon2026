@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS chats (
     user_id text NOT NULL REFERENCES app_users(id), title text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS connection_id text;
 CREATE TABLE IF NOT EXISTS topics (
     id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id), name text NOT NULL,
     UNIQUE(subject_id,name)
