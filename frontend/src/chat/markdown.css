@@ -1,0 +1,27 @@
+.markdown-content { min-width: 0; max-width: 100%; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.markdown-content > * { margin: 0; }
+.markdown-content > * + * { margin-top: 14px; }
+.markdown-content h2, .markdown-content h3, .markdown-content h4, .markdown-content h5, .markdown-content h6 { font-family: inherit; font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+.markdown-content h2 { font-size: 22px; }
+.markdown-content h3 { font-size: 19px; }
+.markdown-content h4 { font-size: 17px; }
+.markdown-content h5, .markdown-content h6 { font-size: 15px; }
+.markdown-content :is(h2,h3,h4,h5,h6):not(:first-child) { margin-top: 24px; }
+.markdown-content :is(ul,ol) { padding-left: 24px; }
+.markdown-content li + li { margin-top: 6px; }
+.markdown-content li > :is(p,ul,ol) + * { margin-top: 8px; }
+.markdown-content a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.markdown-content blockquote { padding-left: 16px; border-left: 3px solid var(--color-accent); color: var(--color-muted); }
+.markdown-content blockquote > * + * { margin-top: 10px; }
+.markdown-content code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; background: var(--color-surface); padding: 2px 5px; border: 1px solid var(--color-border); border-radius: 4px; white-space: break-spaces; }
+.markdown-content pre { max-width: 100%; overflow-x: auto; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; line-height: 1.6; tab-size: 2; overscroll-behavior-x: contain; }
+.markdown-content pre code { display: block; padding: 0; border: 0; background: none; border-radius: 0; font-size: 13px; white-space: pre; overflow-wrap: normal; }
+.markdown-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 8px; overscroll-behavior-x: contain; }
+.markdown-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.markdown-table :is(th,td) { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--color-border); min-width: 120px; }
+.markdown-table th { font-weight: 600; background: var(--color-surface); }
+.markdown-table tr:last-child td { border-bottom: 0; }
+.markdown-content hr { border: 0; border-top: 1px solid var(--color-border); }
+.markdown-content img { max-width: 100%; height: auto; border-radius: 6px; }
+.markdown-content .contains-task-list { padding-left: 0; list-style: none; }
+.markdown-content .task-list-item input { margin-right: 8px; accent-color: var(--color-accent); }

@@ -21,6 +21,9 @@ starting a chat, or open an existing conversation from the sidebar. Activity car
 offer tests, flashcards, and summaries; choosing a teacher material fills an
 editable request in the composer. Enter sends, Shift+Enter adds a line, and
 Ctrl/Cmd+K searches chats. Subject names expand and collapse the conversation tree.
+AI replies and grading feedback render Markdown, including headings, lists,
+emphasis, links, code blocks, and GitHub-style tables and task lists. Raw HTML
+is displayed as text. Wide tables and code blocks scroll inside the message.
 Use the theme button in the top-right corner to switch between light and dark
 themes; the choice is saved in this browser. Open general Settings from the
 profile at the bottom of the sidebar. Each theme has five
