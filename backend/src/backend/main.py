@@ -5,22 +5,23 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
-from backend.accounts import router as accounts_router
-from backend.analytics import router as analytics_router
-from backend.auth import authorize
-from backend.config import Settings
-from backend.conversations import router as conversations_router
-from backend.database import Database
-from backend.embeddings import EmbeddingError, Embeddings
-from backend.knowledge import KnowledgeService
-from backend.llm import LLM
-from backend.routes import router
-from backend.tutor_common import ApiError
-from backend.tutor_worker import TutorWorker
-from backend.worker import IndexWorker
+from backend.api.accounts import router as accounts_router
+from backend.api.analytics import router as analytics_router
+from backend.api.conversations import router as conversations_router
+from backend.api.knowledge import router
+from backend.core.config import Settings
+from backend.core.helpers import ApiError
+from backend.core.security import authorize
+from backend.db.database import Database
+from backend.services.embeddings import EmbeddingError, Embeddings
+from backend.services.knowledge import KnowledgeService
+from backend.services.llm import LLM
+from backend.workers.indexer import IndexWorker
+from backend.workers.tutor import TutorWorker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -59,15 +60,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, exc: ApiError) -> JSONResponse:
-        return JSONResponse({"error": {"code": exc.code, "message": exc.message, "details": exc.details}}, status_code=exc.status)
+        return JSONResponse(
+            {
+                "error": {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "details": exc.details,
+                }
+            },
+            status_code=exc.status,
+        )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         # Do not echo input values (passwords and submitted answers may be sensitive).
-        return JSONResponse({"error": {"code": "invalid_input", "message": "Invalid request input.", "details": {"fields": [".".join(str(p) for p in e["loc"]) for e in exc.errors()]}}}, status_code=422)
+        return JSONResponse(
+            {
+                "error": {
+                    "code": "invalid_input",
+                    "message": "Invalid request input.",
+                    "details": {
+                        "fields": [
+                            ".".join(str(p) for p in e["loc"]) for e in exc.errors()
+                        ]
+                    },
+                }
+            },
+            status_code=422,
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats")):
+            codes = {
+                404: "not_found",
+                405: "method_not_allowed",
+                413: "payload_too_large",
+            }
+            return JSONResponse(
+                {
+                    "error": {
+                        "code": codes.get(exc.status_code, "http_error"),
+                        "message": str(exc.detail),
+                        "details": {},
+                    }
+                },
+                status_code=exc.status_code,
+                headers=exc.headers,
+            )
+        return JSONResponse(
+            {"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers
+        )
 
     @app.middleware("http")
-    async def private_responses(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def private_responses(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         response = await call_next(request)
         if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats")):
             response.headers["Cache-Control"] = "no-store"

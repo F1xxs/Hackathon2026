@@ -7,16 +7,12 @@ from uuid import uuid4
 import httpx
 import psycopg
 import pytest
+from backend.core.config import Settings
+from backend.main import create_app
+from backend.services.embeddings import Embeddings
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
-
-from backend.config import Settings
-from backend.embeddings import Embeddings
-from backend.main import create_app
-
-ADMIN = {"Authorization": "Bearer " + "a" * 32}
-AGENT = {"Authorization": "Bearer " + "b" * 32}
 
 
 @pytest.fixture

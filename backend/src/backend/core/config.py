@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=1200, ge=100, le=4000)
     chunk_overlap: int = Field(default=200, ge=0)
     worker_enabled: bool = True
-    allowed_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000"]
+    allowed_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+    ]
     session_cookie_secure: bool = False
     auth_rate_limit: int = Field(default=30, ge=1)
     llm_base_url: str = "https://api.openai.com/v1"

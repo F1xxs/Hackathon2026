@@ -1,6 +1,7 @@
 # Authentication, tutor chat, and teacher dashboard API specification
 
-Status: proposed API contract for the MVP. These endpoints are not yet implemented.
+Status: implemented MVP contract. See `/docs` for generated request/response schemas
+and the root README for configuration and trusted provisioning.
 
 The dashboard covers five areas:
 

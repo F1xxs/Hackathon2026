@@ -2,7 +2,7 @@ import itertools
 from pathlib import Path
 
 import pytest
-from backend.extraction import TextChunk, extract_pages, split_chunks
+from backend.services.extraction import TextChunk, extract_pages, split_chunks
 from docx import Document
 from pypdf import PdfWriter
 

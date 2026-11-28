@@ -8,7 +8,7 @@ from docx import Document as DocxDocument
 from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
 
-from backend.config import Settings
+from backend.core.config import Settings
 
 SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".pdf", ".docx"}
 

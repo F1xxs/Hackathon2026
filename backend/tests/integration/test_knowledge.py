@@ -6,12 +6,13 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
-from backend.config import Settings
-from backend.database import Database
-from backend.schemas import SearchRequest
-from backend.worker import IndexWorker
-from conftest import ADMIN, AGENT
+from backend.core.config import Settings
+from backend.db.database import Database
+from backend.schemas.knowledge import SearchRequest
+from backend.workers.indexer import IndexWorker
 from fastapi.testclient import TestClient
+
+from tests.helpers import ADMIN, AGENT
 
 
 def index_all(client: TestClient) -> None:
