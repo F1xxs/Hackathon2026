@@ -1,5 +1,5 @@
 .analytics-link { margin-bottom: 10px; gap: 10px; }
-.analytics-link.is-active { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.analytics-link.is-active, .new-chat-link.is-active { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .nav-subject-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .nav-subject-heading .nav-label { margin: 0; }
 .nav-subject-heading .icon-button { width: 28px; height: 28px; color: var(--color-accent); }
