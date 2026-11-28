@@ -34,13 +34,29 @@ the current user's details and provides sign-out. The session cookie is HttpOnly
 and the CSRF token stays in memory. Passwords are never saved in browser storage.
 Run the backend and database for authentication to work.
 
-The subject catalog, materials, and sample answer currently come from
-`frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
-reload. The bookmark button adds a chat to Pinned chats above the sidebar's subject
-list; pins follow the current in-memory chat session and reset on reload.
-AI replies, activity generation, and student-facing subject/material APIs are not
-connected to this workspace yet. Do not expose the backend's privileged
-API keys in browser code. Fonts and Figma SVG assets are bundled locally.
+The subject catalog and material picker use the signed-in account's subjects from
+the backend. Students see only subjects they are enrolled in. Accounts with the
+backend role `teacher` also see Analytics above New study chat, Create subject,
+and Edit subject. Teachers can rename their own subjects and upload source files;
+file processing status and individual upload failures are shown in the editor.
+Uploads use the browser session and CSRF token, never privileged knowledge API keys.
+An empty account shows an empty subject list rather than sample courses.
+
+Analytics lives at `#/analytics` and is restricted to teachers. The old
+`statistics.html` link redirects to that authenticated route. Analytics uses real
+API data by default; `VITE_STATS_SOURCE=mock` explicitly enables sample data for
+development. Both entry points are included in the production build.
+
+New chat messages and drafts still stay in memory and reset on reload. AI replies
+and activity generation are not connected to this workspace yet. Fonts and Figma
+SVG assets are bundled locally. Public registration always creates a student;
+teacher accounts use the existing trusted provisioning workflow, not a role selector
+in the browser. The subject creation API retains its join-code response, and the
+student join endpoint remains available for enrollment.
+
+The bookmark button adds a chat to the collapsible Pinned chats list above the
+subjects. Pins follow the current in-memory chat session and reset on reload.
+
 Backend files are grouped by responsibility:
 
 ```text

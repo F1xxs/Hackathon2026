@@ -55,7 +55,7 @@ export default function AuthRoot() {
   }
 
   if (checking) return <main className="auth-loading"><p role="status">Opening your workspace…</p></main>
-  if (session) return <App key={session.user.id} user={session.user} onSignOut={signOut} />
+  if (session) return <App key={session.user.id} user={session.user} csrfToken={session.session.csrf_token} onSignOut={signOut} />
   const mode = route === '/register' ? 'register' : 'login'
   return <AuthPage key={mode} mode={mode} initialEmail={registeredEmail} notice={registeredEmail ? 'Your account is ready. Sign in to get started.' : ''} serviceError={serviceError} onLogin={signedIn} onRegistered={email => {
     setRegisteredEmail(email)
