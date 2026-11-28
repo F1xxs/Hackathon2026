@@ -13,6 +13,25 @@ file ingestion/downloads, saved links, and semantic agent retrieval.
 - During development, Vite proxies `/api` to FastAPI. Production hosting must
   route `/api` separately; the frontend build is written to `frontend/dist/`.
 
+### Frontend preview
+
+The Folio frontend follows the Figma study workspace: choose a subject before
+starting a chat, or open an existing conversation from the sidebar. Activity cards
+offer tests, flashcards, and summaries; choosing a teacher material fills an
+editable request in the composer. Enter sends, Shift+Enter adds a line, and
+Ctrl/Cmd+K searches chats. Subject names expand and collapse the conversation tree.
+Use the theme button in the top-right corner to switch between light and dark
+themes; the choice is saved in this browser. Open general Settings from the
+profile at the bottom of the sidebar. Each theme has five
+editable base colors in `frontend/src/index.css`; supporting shades derive from
+those values. Account settings are a placeholder for future login and
+account management.
+
+The subject catalog, materials, and sample answer currently come from
+`frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
+reload. AI replies, activity generation, authentication, and student-facing
+subject/material APIs are not connected. Do not expose the backend's privileged
+API keys in browser code. Fonts and Figma SVG assets are bundled locally.
 Backend files are grouped by responsibility:
 
 ```text
