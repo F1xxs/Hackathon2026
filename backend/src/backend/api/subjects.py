@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, Input, require_role, subject_access
 from backend.api.knowledge import Service
@@ -17,6 +17,10 @@ router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
 class SubjectInput(Input):
     name: str = Field(min_length=1, max_length=200)
+
+
+class JoinCode(BaseModel):
+    join_code: str | None
 
 
 def public_subject(row: dict, teacher: dict) -> dict:
@@ -40,6 +44,14 @@ def update_subject(
         ).fetchone()
     assert row is not None
     return public_subject(row, user)
+
+
+@router.get("/{subject_id}/join-code", response_model=JoinCode)
+def get_join_code(subject_id: str, request: Request, user: CurrentUser) -> dict:
+    """Owning teacher only, so the code can be shared again after creation."""
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+    return {"join_code": subject["join_code"]}
 
 
 @router.get("/{subject_id}/materials", response_model=DocumentPage)
