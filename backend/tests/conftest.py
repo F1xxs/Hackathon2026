@@ -7,12 +7,14 @@ from uuid import uuid4
 import httpx
 import psycopg
 import pytest
-from backend.core.config import Settings
-from backend.main import create_app
-from backend.services.embeddings import Embeddings
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+
+from backend.core.config import Settings
+from backend.main import create_app
+from backend.services.embeddings import Embeddings
+from tests.visual_helpers import visual_runtime  # noqa: F401 - shared pytest fixture
 
 
 @pytest.fixture
@@ -43,6 +45,7 @@ def settings(tmp_path: Path) -> Iterator[Settings]:
             chunk_size=200,
             chunk_overlap=30,
             worker_enabled=False,
+            provider_backoff_seconds=0,
             allowed_origins=["http://testserver"],
             max_file_bytes=4096,
             max_request_bytes=16384,
@@ -57,8 +60,15 @@ def settings(tmp_path: Path) -> Iterator[Settings]:
 
 @pytest.fixture
 def client(
-    settings: Settings, provider: dict, monkeypatch: pytest.MonkeyPatch
+    settings: Settings,
+    provider: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Iterator[TestClient]:
+    if "visual_runtime" in request.fixturenames:
+        settings.max_file_bytes = 1024 * 1024
+        settings.max_request_bytes = 5 * 1024 * 1024
+
     def respond(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         provider["calls"].append(payload)

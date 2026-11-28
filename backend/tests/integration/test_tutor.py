@@ -116,8 +116,9 @@ def test_chat_retry_tests_and_ownership(client, monkeypatch):
 
 def test_dashboard_metrics_periods_and_background_analysis(client, monkeypatch):
 
-    from backend.core.helpers import uid
     from psycopg.types.json import Jsonb
+
+    from backend.core.helpers import uid
 
     user = login_as(client)
     enroll(client, user)
@@ -382,6 +383,7 @@ def test_material_questions_free_text_failed_grading_and_cross_chat_attempts(
 def test_llm_transport_validates_response_and_hides_provider_errors():
     import httpx
     import pytest
+
     from backend.core.config import Settings
     from backend.core.helpers import ApiError
     from backend.services.llm import LLM

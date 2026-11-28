@@ -57,7 +57,7 @@ is running. Keep endpoint definitions and schemas in code rather than listing th
 Knowledge routes live under `/api/knowledge`. Admins upload batches and save links;
 the read-only agent can search passages, retrieve bounded context with source
 references, browse ordered chunks, and download originals individually or as ZIPs.
-Use collections to organize a shared corpus; collections are not tenant permissions.
+All new material must specify a subject. Collections remain the internal subject mapping, and sections organize material within each subject.
 
 The `/search` and `/context` operations accept a query with optional collection and
 document-ID filters. The filters combine with AND. Similarity scores are cosine
@@ -77,9 +77,10 @@ are reported per file. Re-uploading identical content within a collection return
 the existing document, including its current status. To reprocess a failed duplicate,
 use the retry operation. Send large collections in repeated, bounded batches.
 
-PDF, DOCX, and UTF-8 text/Markdown/CSV/JSON/HTML extraction is supported. PDF passages
-retain page numbers; DOCX extraction includes tables. Scanned PDFs/images require
-external OCR. Malformed, encrypted, excessive-content, or empty-text documents fail
+PDF, DOCX, PPTX, PNG/JPEG/WebP, and UTF-8 text/Markdown/CSV/JSON/HTML are supported.
+PDF pages retain page numbers, PowerPoint slides retain slide numbers, and scanned
+pages/images use the configured vision provider. Source text and AI descriptions
+remain separate; DOCX extraction includes tables. Malformed, encrypted, excessive-content, or empty-text documents fail
 indexing; their originals remain downloadable. ZIP downloads use temporary disk
 space and stream original bytes without recompression, with UUID folders to avoid
 filename collisions.
@@ -95,7 +96,7 @@ Each API process runs one worker unless disabled. Multiple processes must share 
 originals directory; this implementation targets a single host. Multi-host ingestion
 would need shared/object storage. Startup creates the initial schema and rejects
 incompatible provider/model/dimension/chunk settings. Switching these settings requires
-a new database and re-ingestion; future schema changes will need migrations.
+a new database and re-ingestion. Versioned, transactional SQL migrations now apply automatically at startup; back up PostgreSQL and the file directories before deployment.
 
 For an agent inside the running FastAPI process, the typed service at
 `request.app.state.knowledge` exposes `search(SearchRequest(...))` and
@@ -109,6 +110,12 @@ The [API contract](backend/docs/spec.md) covers browser authentication, student 
 practice questions/attempts, and subject-scoped teacher analytics. All contract
 endpoints are implemented; their validated public response schemas are in `/docs`.
 The existing knowledge API continues to use its separate service keys.
+
+Teachers can upload files and check indexing status for subjects they manage using
+their browser session and CSRF token. The server selects the subject's collection;
+no admin API key is needed. These uploads use the same limits, deduplication, and
+indexing pipeline as admin uploads, and become available to the subject's tutor
+once indexed. See the [teacher materials contract](backend/docs/spec.md#teacher-course-materials).
 
 Browser login uses an opaque HttpOnly session cookie with a fixed 24-hour lifetime.
 Authenticated mutations require the returned session `csrf_token` in `X-CSRF-Token`.
@@ -154,6 +161,96 @@ worker. Insights may remain pending or failed while other metrics remain availab
 requested summaries become eligible for refresh after five minutes. `WORKER_ENABLED=false`
 disables both the knowledge indexer and tutor worker. Neither worker requires a public
 LLM management endpoint.
+
+
+### Visual ingestion and organization
+
+Material belongs to **Subject → Section → Material**. Sections are flat lecture,
+week, or part entries with optional numbers and independent ordering; Unassigned
+means no section. Teachers create/rename/reorder sections, assign a section on
+single or batch upload, move material later, and save links with descriptions.
+Deleting a section retains its material under Unassigned. Moves change live search
+metadata without re-analysis or re-embedding. Duplicate files/links keep their
+existing section and return `section_conflict` when the requested section differs.
+The teacher client displays this conflict instead of moving existing content.
+
+The frontend now provides a teacher course-library workspace. A subject must be
+chosen explicitly. Selections are split by server-provided byte/count limits, with
+multipart overhead reserved. Per-file uploading, queued, processing, ready, failed,
+and rejection messages are shown; polling resumes after reload. Links remain
+bookmarks only: no website contents are fetched. Teacher section/material APIs and
+session-scoped search are documented in `/docs` and [the contract](backend/docs/spec.md).
+Admin upload/link calls now also require an explicit `subject_id`; a supplied legacy
+collection must match that subject.
+
+Set `VISION_BASE_URL`, `VISION_API_KEY`, and `VISION_MODEL` in `backend/.env` to an
+image-input-capable JSON chat-completion provider. The service runs an actual image
+input capability probe before the first visual analysis. Rejected image input or a
+failed probe produces a configuration error on the material. The integration tests
+mock the provider and do **not** establish real-model OCR/vision quality. For visual
+tutor questions, relevant rendered images are sent using this vision model, bounded
+by `TUTOR_MAX_IMAGES`; ordinary text-only tutor calls use `LLM_MODEL`.
+
+Images are validated and normalized into private JPEG previews. PDF pages with
+little usable text, raster images, or vector drawings receive vision analysis;
+mixed PDFs retain native text on other pages. Every PowerPoint slide is rendered
+and analyzed to retain layout and diagrams, with native text/tables and embedded
+images extracted separately. Speaker notes stay in teacher-only analysis records,
+never in student vectors, tutor inputs, or student analysis responses. Original PPTX
+files are teacher/admin-only because they contain those notes; students receive
+permission-checked rendered slides instead. AI visual descriptions and uncertainty
+are explicitly labeled as interpretation, separate from source transcription.
+
+Each visual unit has a PostgreSQL record including material ID, page/slide number,
+source text, transcription, description, uncertainty, status/error, model, and
+analysis version. Successful unit analysis is cached across retries; a model or
+`ANALYSIS_VERSION` change invalidates that cache. Failed document indexes remain
+excluded from search. Job leases, fencing, batch persistence, and queued cleanup
+survive restarts. AI calls have bounded retries/backoff; processing uses one index
+worker per API process, with a configured per-process vision semaphore. Run one API
+process to keep the default deployment's global ingestion concurrency at one.
+Vision requests log token/image usage to `ai_usage`; provider calls also emit
+`ai_usage` log events without prompts, document contents, or credentials.
+
+**Conversion setup:** slides use the stable LibreOfficeKit C interface in the isolated
+process, avoiding the desktop launcher’s global IPC socket. The backend Docker image installs LibreOffice Impress,
+fonts, `util-linux`, and `libseccomp2`. Native Linux deployments need those packages
+and Linux Landlock ABI 3+ (kernel 6.2+ recommended). Conversion runs with a minimal
+environment, Landlock filesystem restrictions, seccomp network/privileged-syscall
+restrictions, and CPU/memory/file-output/wall-time limits. No Docker privilege or
+unconfined security profile is needed. Conversion fails closed if sandbox support
+is missing. Macros, encrypted/unsafe archives, external document resources,
+unsupported image formats/animations, oversized rasters, and path traversal are
+rejected. PDFs/images are processed under the same sandbox as presentations.
+Fonts can change presentation fidelity; inspect representative slides after setup.
+
+Configure limits in [backend/.env.example](backend/.env.example), including maximum
+slides/pages, input image pixels/dimensions, preview resolution, extracted text,
+derived storage, conversion resources, retries, and images per tutor request.
+Originals remain in `backend/data/files/`; derived previews are in
+`backend/data/derived/`. **Back up PostgreSQL and the entire `backend/data/` tree
+together**, with writers paused for a consistent snapshot. Restore both before
+starting workers. A pending cleanup record handles deletion failures; orphan cleanup
+runs automatically on worker startup and hourly, with an hour-long grace period to
+avoid touching active saves. It reconciles uncertain database commits before removing files.
+
+Recovery commands, run from `backend/` with the configured database:
+
+```sh
+# Regenerate derived previews from an original without calling AI or changing vectors:
+uv run python -m backend.cli.materials regenerate MATERIAL_UUID
+# Retry interrupted deletions and clean old orphaned original/derived files:
+uv run python -m backend.cli.materials cleanup
+# Explicitly assign an unmapped legacy material (never guess its subject):
+uv run python -m backend.cli.materials assign-subject MATERIAL_UUID SUBJECT_ID
+```
+
+Migrations preserve existing originals, passages, vectors, conversations and accounts.
+Existing material with an established subject/collection mapping starts Unassigned;
+unmapped legacy records are quarantined until explicitly assigned using the command
+above. Uniqueness conflicts during assignment are rejected, not silently merged.
+See [the reproducible load-test result](backend/docs/load-test-result.json) for the
+mocked 300-file, 60-batch run, including its rendering/provider limitations.
 
 ## Contributing
 
@@ -233,6 +330,13 @@ Compose overrides the database hostname and storage path for container use.
   mocked, so tests make no paid provider calls. Tutor/grading/analysis responses are
   mocked as well; tests check the full API contract and real persistence. Real provider quality and large-corpus
   throughput require evaluation with your actual model/data.
+- Run the real sandboxed converter checks with system dependencies installed:
+  `docker compose run --rm --no-deps backend pytest -q tests/unit/test_real_conversion.py`.
+  These generated image/mixed-PDF/PowerPoint fixtures make no AI calls and check that
+  speaker notes are absent from the rendered presentation. The native suite skips
+  the PowerPoint smoke check when LibreOffice is absent.
+- From `frontend/`, test automatic upload batching using Node 24:
+  `node --experimental-strip-types tests/batches.test.ts`.
 - With the backend running, smoke-test it with `curl --fail http://localhost:8000/api/health`.
 - Run relevant checks before reporting completion and state anything unverified.
 - Add focused tests as application behavior grows.

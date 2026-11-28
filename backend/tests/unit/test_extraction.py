@@ -2,9 +2,10 @@ import itertools
 from pathlib import Path
 
 import pytest
-from backend.services.extraction import TextChunk, extract_pages, split_chunks
 from docx import Document
 from pypdf import PdfWriter
+
+from backend.services.extraction import TextChunk, extract_pages, split_chunks
 
 
 def test_chunks_preserve_content_overlap_and_pages() -> None:

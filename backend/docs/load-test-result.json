@@ -1,0 +1,26 @@
+{
+  "files": 300,
+  "batches": 60,
+  "accepted": 300,
+  "rejected": 0,
+  "duplicates": 0,
+  "terminal_statuses": {
+    "ready": 300
+  },
+  "lost_records": 0,
+  "duplicate_vector_rows": 0,
+  "worker_restarted_after": 100,
+  "vision_calls": 300,
+  "elapsed_seconds": 23.5,
+  "mocked": [
+    "AI providers",
+    "PowerPoint layout renderer; real slide text/image/notes extraction"
+  ],
+  "real": [
+    "HTTP multipart ingestion",
+    "PostgreSQL/pgvector",
+    "image decoding",
+    "PDF rendering",
+    "persistent job claims"
+  ]
+}

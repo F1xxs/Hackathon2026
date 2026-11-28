@@ -95,3 +95,21 @@ def material_question(client, free_text=False):
             "INSERT INTO practice_questions VALUES ('q1',1,'sub_math','topic_derivatives',%s,%s,'Apply the power rule.')",
             (Jsonb(q), None if free_text else "b"),
         )
+
+
+def knowledge_subject(client, collection="default"):
+    with client.app.state.knowledge.database.connection() as conn:
+        row = conn.execute(
+            "SELECT id FROM subjects WHERE collection=%s", (collection,)
+        ).fetchone()
+        if row:
+            return row["id"]
+        conn.execute(
+            "INSERT INTO app_users VALUES ('material-owner','material-owner@example.edu','unused','Material owner','teacher') ON CONFLICT DO NOTHING"
+        )
+        subject_id = "test-subject-" + collection
+        conn.execute(
+            "INSERT INTO subjects VALUES (%s,%s,'material-owner',%s)",
+            (subject_id, collection, collection),
+        )
+        return subject_id

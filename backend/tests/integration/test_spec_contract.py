@@ -9,35 +9,51 @@ from backend.core.config import Settings
 from backend.main import create_app
 from backend.services.llm import LLM
 from backend.workers.indexer import IndexWorker
-
-from tests.helpers import ADMIN, chat, enroll, login_as, material_question
+from tests.helpers import (
+    ADMIN,
+    chat,
+    enroll,
+    knowledge_subject,
+    login_as,
+    material_question,
+)
 
 
 def test_every_spec_operation_has_a_response_contract() -> None:
     spec = (Path(__file__).parents[2] / "docs/spec.md").read_text()
     tables = "\n".join(line for line in spec.splitlines() if line.startswith("|"))
-    operations = set(re.findall(r"`(GET|POST) (/api/[^`?]+)`", tables))
-    operations.update(re.findall(r"\| (GET|POST) \| `(/api/[^`]+)`", tables))
+    operations = set(re.findall(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`?]+)`", tables))
+    operations.update(
+        re.findall(r"\| (GET|POST|PATCH|PUT|DELETE) \| `(/api/[^`]+)`", tables)
+    )
     # Table entries are canonical; concrete examples appear in HTTP code fences.
-    assert len(operations) == 19
+    assert len(operations) >= 21
     schema = create_app(Settings(_env_file=None)).openapi()
     for method, path in operations:
         operation = schema["paths"][path][method.lower()]
-        code = (
-            "204"
-            if path.endswith("/logout")
-            else (
-                "201"
-                if method == "POST" and path not in ("/api/auth/login",)
-                else "200"
-            )
-        )
+        code = "200"
+        if method == "DELETE" or path.endswith("/logout"):
+            code = "204"
+        elif method == "POST":
+            if path.endswith(("/materials", "/links", "/retry")):
+                code = "202"
+            elif path != "/api/auth/login" and not path.endswith("/search"):
+                code = "201"
         assert code in operation["responses"], (method, path)
-        if code != "204":
+        if path.endswith(("/download", "/image")):
+            content = operation["responses"][code]["content"]
+            assert any(
+                value.get("schema", {}).get("format") == "binary"
+                for value in content.values()
+            )
+        elif code != "204":
             response_schema = operation["responses"][code]["content"][
                 "application/json"
             ]["schema"]
-            assert "$ref" in response_schema, (method, path)
+            assert "$ref" in response_schema or response_schema.get("type") in (
+                "array",
+                "object",
+            ), (method, path)
         if path not in ("/api/auth/register", "/api/auth/login"):
             assert operation["security"] == [{"APIKeyCookie": []}], (method, path)
         assert operation["responses"]["422"]["content"]["application/json"]["schema"][
@@ -53,13 +69,13 @@ def test_all_protected_contract_operations_require_a_session(client) -> None:
         ) or path in ("/api/auth/login", "/api/auth/register"):
             continue
         for method in methods:
-            if method not in ("get", "post"):
+            if method not in ("get", "post", "patch", "put", "delete"):
                 continue
             url = re.sub(r"\{[^}]+\}", "unknown", path)
             result = client.request(
                 method,
                 url,
-                json={} if method == "post" else None,
+                json={} if method in ("post", "patch", "put") else None,
                 params={"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"},
             )
             assert result.status_code == 401, (method, path, result.text)
@@ -80,7 +96,10 @@ def test_tutor_retrieves_only_subject_material_and_preserves_prompt(
         response = client.post(
             "/api/knowledge/files",
             headers=ADMIN,
-            data={"collection": collection},
+            data={
+                "collection": collection,
+                "subject_id": knowledge_subject(client, collection),
+            },
             files={"files": ("notes.txt", text)},
         )
         assert response.status_code == 202

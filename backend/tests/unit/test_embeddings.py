@@ -1,5 +1,6 @@
 import httpx
 import pytest
+
 from backend.core.config import Settings
 from backend.services.embeddings import EmbeddingError, Embeddings
 

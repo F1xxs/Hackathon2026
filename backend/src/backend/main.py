@@ -13,6 +13,8 @@ from backend.api.accounts import router as accounts_router
 from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
+from backend.api.materials import router as materials_router
+from backend.api.organization import router as organization_router
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.core.security import authorize
@@ -36,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         worker = IndexWorker(database, embeddings, settings)
         app.state.knowledge = KnowledgeService(database, embeddings, settings)
         app.state.llm = LLM(settings)
+        app.state.llm.database = database
         app.state.tutor_worker = TutorWorker(database, app.state.llm)
         if settings.worker_enabled:
             worker.start()
@@ -45,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if settings.worker_enabled:
                 await run_in_threadpool(app.state.tutor_worker.close)
-                await run_in_threadpool(worker.close)
+            await run_in_threadpool(worker.close)
             embeddings.close()
             app.state.llm.close()
             database.pool.close()
@@ -161,6 +164,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_router)
     app.include_router(conversations_router)
     app.include_router(analytics_router)
+    app.include_router(materials_router)
+    app.include_router(organization_router)
     return app
 
 

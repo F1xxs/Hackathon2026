@@ -3,6 +3,7 @@ import math
 import httpx
 
 from backend.core.config import Settings
+from backend.services.provider import request_json
 
 
 class EmbeddingError(RuntimeError):
@@ -26,16 +27,19 @@ class Embeddings:
         if not texts:
             return []
         try:
-            response = self.client.post(
+            data_response = request_json(
+                self.client,
                 "embeddings",
-                json={
+                {
                     "model": self.settings.embedding_model,
                     "input": texts,
                     "dimensions": self.settings.embedding_dimensions,
                 },
+                self.settings,
+                task="embedding",
+                model=self.settings.embedding_model,
             )
-            response.raise_for_status()
-            data = response.json()["data"]
+            data = data_response["data"]
             if len(data) != len(texts) or {item["index"] for item in data} != set(
                 range(len(texts))
             ):

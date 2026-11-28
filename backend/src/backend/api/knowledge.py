@@ -16,7 +16,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
-from backend.core.security import require_admin, require_reader
+from backend.core.security import authorize, require_admin, require_reader
 from backend.schemas.knowledge import (
     Chunk,
     ChunkPage,
@@ -53,10 +53,14 @@ def upload_files(
         list[UploadFile],
         File(description="Repeated files fields; each result is independent"),
     ],
-    collection: Annotated[Collection, Form()] = "default",
+    subject_id: Annotated[str, Form()],
+    section_id: Annotated[UUID | None, Form()] = None,
+    collection: Annotated[Collection | None, Form()] = None,
 ) -> UploadResponse:
     """Persist originals and queue extraction/embedding. Poll document status for completion."""
-    return service.upload_files(files, collection)
+    return service.upload_files(
+        files, collection, subject_id=subject_id, section_id=section_id
+    )
 
 
 @router.post("/links", status_code=202, dependencies=[Depends(require_admin)])
@@ -66,8 +70,15 @@ def save_links(batch: LinkBatch, service: Service) -> list[LinkResult]:
 
 
 @router.post("/downloads")
-def download_files(request: DownloadRequest, service: Service) -> StreamingResponse:
+def download_files(
+    request: DownloadRequest, service: Service, http_request: Request
+) -> StreamingResponse:
     """Download up to 100 originals as a ZIP without holding the archive in RAM."""
+    for document_id in request.document_ids:
+        if (service.get_document(document_id).filename or "").lower().endswith(".pptx"):
+            authorize(
+                http_request.headers.get("authorization"), service.settings, admin=True
+            )
     archive = service.create_download_archive(request.document_ids)
 
     def chunks() -> Iterator[bytes]:
@@ -106,10 +117,14 @@ def get_document(document_id: UUID, service: Service) -> Document:
 
 
 @router.get("/documents/{document_id}/download")
-def download_document(document_id: UUID, service: Service) -> FileResponse:
+def download_document(
+    document_id: UUID, service: Service, request: Request
+) -> FileResponse:
     document = service.get_document(document_id)
     if document.kind != "file":
         raise HTTPException(409, "This document is a bookmark; use its url")
+    if (document.filename or "").lower().endswith(".pptx"):
+        authorize(request.headers.get("authorization"), service.settings, admin=True)
     path = service.settings.storage_dir / str(document.id)
     if not path.is_file():
         raise HTTPException(410, "Original file is no longer available")

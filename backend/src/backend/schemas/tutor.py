@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from backend.schemas.knowledge import SearchHit
 from backend.services.llm import Option
 
 
@@ -85,6 +86,7 @@ class Message(BaseModel):
     content: str
     created_at: datetime
     test: PublicQuestion | None
+    sources: list[SearchHit] = Field(default_factory=list)
 
 
 class TutorResponse(BaseModel):

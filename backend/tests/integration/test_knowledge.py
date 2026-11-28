@@ -6,13 +6,13 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
+from fastapi.testclient import TestClient
+
 from backend.core.config import Settings
 from backend.db.database import Database
 from backend.schemas.knowledge import SearchRequest
 from backend.workers.indexer import IndexWorker
-from fastapi.testclient import TestClient
-
-from tests.helpers import ADMIN, AGENT
+from tests.helpers import ADMIN, AGENT, knowledge_subject
 
 
 def index_all(client: TestClient) -> None:
@@ -30,7 +30,10 @@ def upload(
     response = client.post(
         "/api/knowledge/files",
         headers=ADMIN,
-        data={"collection": collection},
+        data={
+            "collection": collection,
+            "subject_id": knowledge_subject(client, collection),
+        },
         files=[("files", ("cats.txt", text, "text/plain"))],
     )
     assert response.status_code == 202, response.text
@@ -43,6 +46,7 @@ def test_bulk_upload_validation_deduplication_and_download(
     response = client.post(
         "/api/knowledge/files",
         headers=ADMIN,
+        data={"subject_id": knowledge_subject(client)},
         files=[
             ("files", ("../../cats.txt", b"Cats are pets.")),
             ("files", ("duplicate.md", b"Cats are pets.")),
@@ -125,6 +129,7 @@ def test_roles_limits_and_validation(client: TestClient) -> None:
     response = client.post(
         "/api/knowledge/files",
         headers=ADMIN,
+        data={"subject_id": knowledge_subject(client)},
         files=[("files", (f"{i}.txt", b"x")) for i in range(6)],
     )
     assert response.status_code == 400
@@ -207,6 +212,7 @@ def test_semantic_search_filters_context_and_navigation(
 def test_link_bookmarks_dedup_and_search(client: TestClient) -> None:
     payload = {
         "collection": "references",
+        "subject_id": knowledge_subject(client, "references"),
         "links": [
             {
                 "url": "https://example.org/guide",
@@ -304,7 +310,7 @@ def test_failed_later_batch_removes_partial_index(
     document_id = upload(client, b"Cats are friendly pets. " * 100)["id"]
     provider["fail_after"] = 1
     index_all(client)
-    assert len(provider["calls"]) == 2
+    assert len(provider["calls"]) == 1 + client.app.state.settings.provider_attempts
     assert (
         client.get(f"/api/knowledge/documents/{document_id}", headers=AGENT).json()[
             "status"

@@ -100,3 +100,5 @@ output/playwright/
 backend/data/
 
 
+
+.playwright-cli/

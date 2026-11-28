@@ -170,11 +170,69 @@ GET /api/subjects
 
 Supports `limit` (default 20) and an optional opaque `cursor`.
 
+### Teacher course materials
+
+| Method | Endpoint | Access and purpose |
+| --- | --- | --- |
+| POST | `/api/subjects/{subject_id}/materials` | Teacher managing this subject; upload course files |
+| GET | `/api/subjects/{subject_id}/materials` | Teacher managing this subject; browse materials and indexing status |
+
+Use the teacher's normal session cookie. Uploads require the session-bound
+`X-CSRF-Token` and an allowed `Origin`; no knowledge-service API key is required.
+Send `multipart/form-data` with repeated `files` fields and an optional `section_id` field.
+The server derives the collection and subject from the URL; a caller cannot override them.
+An absent section means Unassigned. Authentication, CSRF, role and subject ownership are
+checked before parsing uploads. The normal request/file/count limits apply.
+
+Uploads return 202 with `results` containing per-file metadata/error, `duplicate`, and
+`section_conflict`. Duplicates retain their original section. Accepted originals are
+queued for extraction/vision/embedding. Poll GET materials with optional `status`,
+`section_id`, `unassigned`, `limit` (default 20, max 100), and cursor to monitor progress.
+These endpoints do not take analytics period filters.
+
+### Subject organization and visual material access
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/subjects/{subject_id}/sections` | Enrolled student or managing teacher; ordered sections |
+| POST | `/api/subjects/{subject_id}/sections` | Teacher; create flat lecture/week/part section |
+| PATCH | `/api/subjects/{subject_id}/sections/{section_id}` | Teacher; update type, optional number, title and sort order |
+| PUT | `/api/subjects/{subject_id}/sections/order` | Teacher; atomically reorder using `section_ids`, each ID exactly once |
+| DELETE | `/api/subjects/{subject_id}/sections/{section_id}` | Teacher; remove section, retain its materials as Unassigned |
+| GET | `/api/subjects/{subject_id}/materials/limits` | Teacher; upload limits and supported extensions |
+| POST | `/api/subjects/{subject_id}/materials/links` | Teacher; save links and optional section, no website fetching |
+| POST | `/api/subjects/{subject_id}/materials/search` | Enrolled student or managing teacher; subject/section semantic search |
+| GET | `/api/subjects/{subject_id}/materials/{material_id}` | Subject-scoped metadata |
+| PATCH | `/api/subjects/{subject_id}/materials/{material_id}` | Teacher; move using `section_id` (null means Unassigned), without AI analysis |
+| POST | `/api/subjects/{subject_id}/materials/{material_id}/retry` | Teacher; retry a failed material using successful cached analysis |
+| DELETE | `/api/subjects/{subject_id}/materials/{material_id}` | Teacher; remove metadata/vectors and queue original/derived-file cleanup |
+| GET | `/api/subjects/{subject_id}/materials/{material_id}/download` | Subject-scoped original; PPTX originals restricted to teacher/admin |
+| GET | `/api/subjects/{subject_id}/materials/{material_id}/analysis` | Per-image/page/slide source text, transcription, description, uncertainty and status |
+| GET | `/api/subjects/{subject_id}/materials/{material_id}/analysis/{analysis_id}/image` | Permission-checked normalized image or rendered page/slide |
+
+Section creation/update accepts `type` (lecture/week/part), `number` (optional/null),
+`title` and `sort_order`; there is no section nesting. Link creation accepts `links`
+with URL/title/description and optional `section_id`. Search uses the knowledge
+SearchRequest schema with subject forced to the URL subject; section and document
+filters cannot expand access. Search sources include filename, section metadata,
+page/slide number and protected preview URL. Metadata comes from joins, so moves
+and section renames are visible immediately without new vectors.
+
+Vision analysis records are versioned independently of original files. Native
+source text, image transcription, AI visual description and uncertainty are separate
+fields. Notes are returned only to the managing teacher and are never embedded or
+included in student tutor context. Students cannot download original PPTX files or
+read partial/failed previews. Materials in queued/processing/failed states are not
+searchable. Teacher previews can help inspect failed analysis. Tutor replies save
+trusted `sources` separately from generated content, with the same file/section/
+page/slide references. Relevant images are passed to the configured vision model,
+subject to `TUTOR_MAX_IMAGES`. See the README for sandbox/provider setup and recovery.
+
 ### Authorization rules
 
 - Derive the user ID and role from the authenticated session, never from a request body.
 - Students may create chats only in subjects they are enrolled in and may read or modify only their own chats, messages, and test attempts.
-- Teachers may access analytics only for subjects they manage. Teacher access does not grant access to individual student conversations.
+- Teachers may access analytics and upload/browse course materials only for subjects they manage. Teacher access does not grant access to individual student conversations.
 - Validate subject membership and resource ownership on every request, including nested message, test, and attempt lookups.
 - Return `401` for a missing or expired session, `403` for a disallowed role or invalid CSRF token, and `404` for resources outside the caller's accessible scope.
 

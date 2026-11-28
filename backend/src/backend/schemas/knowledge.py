@@ -17,6 +17,8 @@ class Document(BaseModel):
     kind: Literal["file", "link"]
     title: str
     collection: str
+    subject_id: str | None = None
+    section_id: UUID | None = None
     filename: str | None
     media_type: str | None
     size_bytes: int
@@ -33,6 +35,7 @@ class UploadResult(BaseModel):
     filename: str
     document: Document | None = None
     duplicate: bool = False
+    section_conflict: bool = False
     error: str | None = None
 
 
@@ -65,13 +68,16 @@ class LinkInput(BaseModel):
 
 
 class LinkBatch(BaseModel):
-    collection: Collection = "default"
+    subject_id: str
+    section_id: UUID | None = None
+    collection: Collection | None = None
     links: list[LinkInput] = Field(min_length=1, max_length=100)
 
 
 class LinkResult(BaseModel):
     document: Document
     duplicate: bool
+    section_conflict: bool = False
 
 
 class DocumentPage(BaseModel):
@@ -85,6 +91,8 @@ class Chunk(BaseModel):
     ordinal: int
     text: str
     page: int | None
+    analysis_id: UUID | None = None
+    slide: int | None = None
 
 
 class ChunkPage(BaseModel):
@@ -95,6 +103,9 @@ class ChunkPage(BaseModel):
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     collection: Collection | None = None
+    subject_id: str | None = None
+    section_id: UUID | None = None
+    unassigned: bool = False
     document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
     limit: int = Field(default=10, ge=1, le=50)
     min_score: float = Field(default=0.0, ge=-1.0, le=1.0)
@@ -116,6 +127,10 @@ class SearchHit(BaseModel):
     kind: Literal["file", "link"]
     source_url: str | None
     download_url: str | None
+    filename: str | None = None
+    subject_id: str | None = None
+    section: dict | None = None
+    image_url: str | None = None
 
 
 class SearchResponse(BaseModel):

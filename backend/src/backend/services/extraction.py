@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
+from uuid import UUID
 from zipfile import ZipFile
 
 from docx import Document as DocxDocument
@@ -11,12 +12,15 @@ from pypdf import PdfReader
 from backend.core.config import Settings
 
 SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".pdf", ".docx"}
+SUPPORTED_SUFFIXES |= {".png", ".jpg", ".jpeg", ".webp", ".pptx"}
 
 
 @dataclass(frozen=True)
 class TextChunk:
     text: str
     page: int | None = None
+    analysis_id: UUID | None = None
+    slide: int | None = None
 
 
 class TextHTMLParser(HTMLParser):
@@ -111,7 +115,7 @@ def split_chunks(
                     end = boundary
             chunk = text[start:end].strip()
             if chunk:
-                yield TextChunk(chunk, section.page)
+                yield TextChunk(chunk, section.page, section.analysis_id, section.slide)
             if end >= len(text):
                 break
             start = max(start + 1, end - overlap)

@@ -30,6 +30,8 @@ from backend.schemas.tutor import (
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM, GeneratedQuestion, Grade, TutorReply
+from backend.services.storage import image_path
+from backend.services.vision import data_url
 
 router = APIRouter(
     prefix="/api",
@@ -105,7 +107,10 @@ def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
 
 
 def public_message(row: dict) -> dict:
-    return {key: row[key] for key in ("id", "role", "content", "created_at", "test")}
+    return {
+        key: row[key]
+        for key in ("id", "role", "content", "created_at", "test", "sources")
+    }
 
 
 def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> None:
@@ -126,6 +131,8 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
     ).fetchone()
     assert subject is not None
     material = []
+    sources = []
+    images = []
     query = next(
         (message["content"] for message in messages if message["role"] == "user"),
         chat["title"],
@@ -141,12 +148,33 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
                 SearchRequest(
                     query=query[:4000],
                     collection=subject["collection"],
+                    subject_id=chat["subject_id"],
                     limit=8,
                     max_context_chars=12000,
                 ),
                 connection=conn,
             )
             material = [bundle.context] if bundle.context else []
+            sources = [hit.model_dump(mode="json") for hit in bundle.sources]
+            seen = set()
+            for hit in bundle.sources:
+                if (
+                    not hit.chunk.analysis_id
+                    or hit.chunk.analysis_id in seen
+                    or len(images) >= knowledge.settings.tutor_max_images
+                ):
+                    continue
+                image = conn.execute(
+                    "SELECT a.image_name FROM material_analyses a JOIN documents d ON d.id=a.material_id WHERE a.id=%s AND d.subject_id=%s AND d.status='ready'",
+                    (hit.chunk.analysis_id, chat["subject_id"]),
+                ).fetchone()
+                if image and image["image_name"]:
+                    path = image_path(
+                        knowledge.settings, hit.chunk.document_id, image["image_name"]
+                    )
+                    if path.is_file():
+                        images.append(data_url(path))
+                        seen.add(hit.chunk.analysis_id)
         except EmbeddingError:
             raise ApiError(
                 502,
@@ -169,6 +197,8 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
     return {
         "conversation": list(reversed(history)),
         "materials": material,
+        "material_sources": sources,
+        "images": images,
         "topics": topics,
     }
 
@@ -228,7 +258,9 @@ def public_test(presentation: dict, question: dict) -> dict:
     }
 
 
-def load_test(conn: Connection[DictRow], chat_id: str, test_id: str) -> tuple[dict, dict]:
+def load_test(
+    conn: Connection[DictRow], chat_id: str, test_id: str
+) -> tuple[dict, dict]:
     presentation = conn.execute(
         "SELECT * FROM test_presentations WHERE id=%s AND chat_id=%s",
         (test_id, chat_id),
@@ -264,7 +296,9 @@ def attempt_public(row: dict) -> dict:
     }
 
 
-def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict) -> dict:
+def grade_attempt(
+    conn: Connection[DictRow], llm: LLM, question: dict, row: dict
+) -> dict:
     try:
         if question["public"]["answer_type"] == "single_choice":
             correct = row["answer"]["selected_option_id"] == question["answer_key"]
@@ -405,10 +439,9 @@ def send_message(
             assert msg is not None
             conn.commit()
             try:
+                payload = context(conn, chat, request.app.state.knowledge)
                 generated = TutorReply.model_validate(
-                    request.app.state.llm.complete(
-                        "tutor", context(conn, chat, request.app.state.knowledge)
-                    )
+                    request.app.state.llm.complete("tutor", payload)
                 )
                 test = None
                 if generated.question:
@@ -417,8 +450,15 @@ def send_message(
                     )
                     test = present(conn, chat, question, {}, None)
                 reply = conn.execute(
-                    "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,%s,'completed') RETURNING *",
-                    (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(test)),
+                    "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,sources,analytics_status) VALUES (%s,%s,'assistant',%s,%s,%s,%s,'completed') RETURNING *",
+                    (
+                        uid("msg"),
+                        chat_id,
+                        generated.content,
+                        msg["id"],
+                        Jsonb(test),
+                        Jsonb(payload["material_sources"]),
+                    ),
                 ).fetchone()
                 assert reply is not None
                 conn.execute(

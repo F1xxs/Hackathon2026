@@ -98,3 +98,17 @@ class Database:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops)"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+            for migration in sorted(
+                Path(__file__).with_name("migrations").glob("*.sql")
+            ):
+                if not conn.execute(
+                    "SELECT 1 FROM schema_migrations WHERE name=%s", (migration.name,)
+                ).fetchone():
+                    conn.execute(migration.read_text())
+                    conn.execute(
+                        "INSERT INTO schema_migrations(name) VALUES (%s)",
+                        (migration.name,),
+                    )

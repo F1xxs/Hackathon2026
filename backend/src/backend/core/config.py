@@ -34,6 +34,27 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
     llm_timeout_seconds: float = Field(default=45, ge=1, le=120)
+    vision_base_url: str = "https://api.openai.com/v1"
+    vision_api_key: SecretStr = SecretStr("")
+    vision_model: str = ""
+    analysis_version: int = Field(default=1, ge=1)
+    provider_attempts: int = Field(default=3, ge=1, le=5)
+    provider_backoff_seconds: float = Field(default=1, ge=0, le=10)
+    vision_concurrency: int = Field(default=1, ge=1, le=4)
+    tutor_max_images: int = Field(default=2, ge=0, le=4)
+    max_document_pages: int = Field(default=200, ge=1, le=2000)
+    max_presentation_slides: int = Field(default=200, ge=1, le=1000)
+    max_image_pixels: int = Field(default=40_000_000, ge=100, le=100_000_000)
+    max_image_dimension: int = Field(default=16384, ge=100, le=32768)
+    preview_dimension: int = Field(default=1536, ge=100, le=2048)
+    max_expanded_bytes: int = Field(default=100 * 1024 * 1024, ge=1024)
+    max_derived_bytes: int = Field(default=256 * 1024 * 1024, ge=1024)
+    conversion_timeout_seconds: int = Field(default=90, ge=1, le=180)
+    conversion_memory_bytes: int = Field(default=4 * 1024**3, ge=256 * 1024**2)
+
+    @property
+    def derived_dir(self) -> Path:
+        return self.storage_dir.parent / "derived"
 
     @model_validator(mode="after")
     def validate_configuration(self) -> "Settings":
