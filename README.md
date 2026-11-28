@@ -47,12 +47,16 @@ Analytics lives at `#/analytics` and is restricted to teachers. The old
 API data by default; `VITE_STATS_SOURCE=mock` explicitly enables sample data for
 development. Both entry points are included in the production build.
 
-New chat messages and drafts still stay in memory and reset on reload. AI replies
-and activity generation are not connected to this workspace yet. Fonts and Figma
-SVG assets are bundled locally. Public registration always creates a student;
+Student chats and messages load from the backend. Sending a message calls the tutor
+API; practice questions support answer submission and grading feedback. Flashcard
+and summary cards prepare editable tutor prompts. Activity cards retain the material
+picker. Teachers retain local preview chats because the tutor API currently accepts
+students only. Drafts and pins reset on reload; student conversations persist.
+Fonts and Figma SVG assets are bundled locally. Public registration creates a student;
 teacher accounts use the existing trusted provisioning workflow, not a role selector
 in the browser. The subject creation API retains its join-code response, and the
-student join endpoint remains available for enrollment.
+student join form accepts that code for enrollment. Newly created subjects show
+their join code in the subject editor.
 
 The bookmark button adds a chat to the collapsible Pinned chats list above the
 subjects. Pins follow the current in-memory chat session and reset on reload.

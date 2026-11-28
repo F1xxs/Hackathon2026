@@ -63,7 +63,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     try {
       const value = await saveSubject(saved?.id, name.trim(), csrfToken)
       if (!saved) setLoading(true)
-      setSaved(value)
+      setSaved({ ...value, joinCode: saved?.joinCode ?? value.joinCode })
       setName(value.title)
       setNotice(saved ? 'Subject saved.' : 'Subject created. You can add source files below.')
       onSaved(value)
@@ -95,6 +95,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     <div className="subject-editor-panel">
       <div className="dialog-top"><h2 id="subject-editor-title">{saved ? 'Edit subject' : 'Create a subject'}</h2><button className="text-button" type="button" disabled={!!pending} onClick={onClose}>Close</button></div>
       <p className="editor-description">Manage the subject and the materials shared with its students.</p>
+      {saved?.joinCode && <p className="join-code-banner">Share this join code with students: <strong>{saved.joinCode}</strong></p>}
       {error && <p className="editor-error" role="alert">{error}</p>}
       {notice && <p className="editor-notice" role="status">{notice}</p>}
       <form className="subject-name-form" onSubmit={save}>
