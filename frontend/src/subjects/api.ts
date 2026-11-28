@@ -58,7 +58,7 @@ export async function saveSubject(id: string | undefined, name: string, csrfToke
   const item = id
     ? await apiRequest<Subject>(`/api/subjects/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name }, csrfToken })
     : await createSubject(name, csrfToken)
-  return { id: item.id, title: item.name, description: `Materials shared by ${item.teacher.display_name}`, icon: 'book', materialCount: 0, materials: [], ...('join_code' in item ? { joinCode: String(item.join_code) } : {}) }
+  return { id: item.id, title: item.name, description: `Materials shared by ${item.teacher.display_name}`, icon: 'book', ...('join_code' in item ? { joinCode: String(item.join_code) } : {}) }
 }
 
 export async function listMaterials(subjectId: string, signal?: AbortSignal): Promise<SourceFile[]> {
@@ -82,9 +82,8 @@ export type LinkPreview =
   | { status: 'success'; title: string; content: string }
   | { status: 'failed' | 'unavailable'; message: string }
 
-/** Future scraper contract: preview text without saving a subject or source.
+/** Preview text without saving a subject or source.
  * POST /api/materials/link-preview { url } -> LinkPreview.
- * Until that endpoint exists, report unavailable; never fabricate scraped data.
  */
 export async function previewLink(url: string, csrfToken: string, signal?: AbortSignal): Promise<LinkPreview> {
   try {

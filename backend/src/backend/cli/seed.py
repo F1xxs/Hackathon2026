@@ -12,7 +12,7 @@ from pydantic import Field
 from backend.api.accounts import Input, Register, password_hash
 from backend.core.config import Settings
 from backend.db.database import Database
-from backend.services.llm import GeneratedQuestion
+from backend.schemas.llm import GeneratedQuestion
 
 
 class SeedUser(Input):

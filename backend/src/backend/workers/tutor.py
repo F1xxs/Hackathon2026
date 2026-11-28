@@ -11,7 +11,8 @@ from backend.api.analytics import Period, Snapshot
 from backend.api.conversations import grade_attempt
 from backend.core.helpers import ApiError, now, uid
 from backend.db.database import Database
-from backend.services.llm import LLM, Classification, InsightText
+from backend.services.llm import LLM
+from backend.schemas.llm import Classification, InsightText
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ class TutorWorker:
     def classify_one(self) -> None:
         with self.database.connection() as conn:
             row = conn.execute("""SELECT m.*,c.subject_id FROM chat_messages m JOIN chats c ON c.id=m.chat_id
-                WHERE m.role='user' AND m.analytics_status='pending' ORDER BY m.created_at
+                JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE m.role='user' AND m.analytics_status='pending' ORDER BY m.created_at
                 LIMIT 1 FOR UPDATE OF m SKIP LOCKED""").fetchone()
             if not row:
                 return

@@ -69,6 +69,26 @@ class LinkBatch(BaseModel):
     links: list[LinkInput] = Field(min_length=1, max_length=100)
 
 
+class LinkPreviewRequest(BaseModel):
+    url: HttpUrl = Field(max_length=2083)
+
+    @field_validator("url")
+    @classmethod
+    def no_credentials(cls, url: HttpUrl) -> HttpUrl:
+        return LinkInput.no_credentials(url)
+
+
+class LinkPreviewSuccess(BaseModel):
+    status: Literal["success"] = "success"
+    title: str
+    content: str
+
+
+class LinkPreviewFailure(BaseModel):
+    status: Literal["failed"] = "failed"
+    message: str
+
+
 class LinkResult(BaseModel):
     document: Document
     duplicate: bool

@@ -5,15 +5,48 @@ from typing import Annotated
 from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from backend.api.accounts import CurrentUser, subject_access
+from backend.api.accounts import CurrentUser, require_role, subject_access
 from backend.core.helpers import database
-from backend.schemas.knowledge import LinkBatch, LinkCheckResponse, LinkInput, LinkResult, UploadResponse
+from backend.schemas.knowledge import (
+    LinkBatch,
+    LinkCheckResponse,
+    LinkInput,
+    LinkPreviewFailure,
+    LinkPreviewRequest,
+    LinkPreviewSuccess,
+    LinkResult,
+    UploadResponse,
+)
+from backend.services.extraction import LinkFetchError, fetch_link_page
 from backend.services.knowledge import KnowledgeService
 
 router = APIRouter(
     prefix="/api/subjects/{subject_id}",
     tags=["materials"],
 )
+preview_router = APIRouter(prefix="/api/materials", tags=["materials"])
+
+
+@preview_router.post("/link-preview")
+def preview_link(
+    body: LinkPreviewRequest, request: Request, user: CurrentUser
+) -> LinkPreviewSuccess | LinkPreviewFailure:
+    """Extract a page for teacher review without creating a subject or material."""
+    require_role(user, "teacher")
+    try:
+        title, content = fetch_link_page(str(body.url))
+        content = content.replace("\x00", "").strip()
+        if not content:
+            raise LinkFetchError("No readable text was extracted from this page.")
+        if len(content) > request.app.state.settings.max_text_chars:
+            raise LinkFetchError(
+                "Extracted text exceeds the configured character limit."
+            )
+    except LinkFetchError as exc:
+        return LinkPreviewFailure(message=str(exc))
+    return LinkPreviewSuccess(
+        title=title or body.url.host or "Website source", content=content
+    )
 
 
 class AddLinks(BaseModel):
@@ -49,7 +82,9 @@ def add_links(
     with database(request).connection() as conn:
         subject = subject_access(conn, subject_id, user, "teacher")
     knowledge: KnowledgeService = request.app.state.knowledge
-    return knowledge.save_links(LinkBatch(collection=subject["collection"], links=body.links))
+    return knowledge.save_links(
+        LinkBatch(collection=subject["collection"], links=body.links)
+    )
 
 
 @router.post("/links/check", response_model=LinkCheckResponse)

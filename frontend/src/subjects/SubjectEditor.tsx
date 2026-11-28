@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { keepFocusInDialog } from '../dialog'
+import { keepFocusInDialog } from '../lib/dialog'
 import { Icon } from '../Icons'
 import type { Subject } from '../study-data'
 import { getJoinCode, listMaterials, previewLink, saveSubject, uploadMaterials } from './api'
@@ -197,8 +197,8 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
             </div>
             <div className="source-entry" hidden={mode !== 'files'}>
               <label htmlFor="source-files">Choose files</label>
-              <input ref={inputRef} id="source-files" name="files" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm" onChange={event => { const selected = Array.from(event.currentTarget.files ?? []); setFiles(current => [...current, ...selected]); event.currentTarget.value = '' }} aria-describedby="source-file-types" />
-              <p id="source-file-types" className="editor-description">PDF, DOCX, TXT, Markdown, CSV, JSON or HTML files.</p>
+              <input ref={inputRef} id="source-files" name="files" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm,.png,.jpg,.jpeg,.webp" onChange={event => { const selected = Array.from(event.currentTarget.files ?? []); setFiles(current => [...current, ...selected]); event.currentTarget.value = '' }} aria-describedby="source-file-types" />
+              <p id="source-file-types" className="editor-description">PDF, DOCX, TXT, Markdown, CSV, JSON, HTML, PNG, JPEG or WebP files.</p>
               {files.length > 0 && <ul className="pending-sources" aria-label="Files to add">{files.map((file, index) => <li key={`${file.name}-${index}`}><span>{file.name}</span><button className="text-button" type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(current => current.filter((_, i) => i !== index))}>Remove</button></li>)}</ul>}
             </div>
             <div className="source-entry" hidden={mode !== 'text'}>

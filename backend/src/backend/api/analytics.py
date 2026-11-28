@@ -79,7 +79,7 @@ class Snapshot:
         }
         self.messages = conn.execute(
             """SELECT m.*,c.user_id FROM chat_messages m JOIN chats c ON c.id=m.chat_id
-            WHERE c.subject_id=%s AND m.role='user' AND m.created_at>=%s AND m.created_at<%s""",
+            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND m.role='user' AND m.created_at>=%s AND m.created_at<%s""",
             (subject_id, period.start, period.end),
         ).fetchall()
         self.clusters = {
@@ -91,12 +91,12 @@ class Snapshot:
         }
         self.presentations = conn.execute(
             """SELECT p.*,c.user_id FROM test_presentations p JOIN chats c ON c.id=p.chat_id
-            WHERE c.subject_id=%s AND p.presented_at<%s ORDER BY p.presented_at,p.id""",
+            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND p.presented_at<%s ORDER BY p.presented_at,p.id""",
             (subject_id, period.end),
         ).fetchall()
         self.attempts = conn.execute(
             """SELECT a.*,p.chat_id FROM test_attempts a JOIN test_presentations p ON p.id=a.test_id
-            JOIN chats c ON c.id=p.chat_id WHERE c.subject_id=%s AND a.submitted_at<%s ORDER BY a.submitted_at,a.id""",
+            JOIN chats c ON c.id=p.chat_id JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND a.submitted_at<%s ORDER BY a.submitted_at,a.id""",
             (subject_id, period.end),
         ).fetchall()
         self.questions = {

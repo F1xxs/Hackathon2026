@@ -273,7 +273,7 @@ def test_origins_expiry_roles_rate_limits_and_pagination(client):
         conn.execute("UPDATE app_sessions SET expires_at=now()-interval '1 second'")
     assert client.get("/api/auth/me").status_code == 401
     login_as(client, "teacher@example.edu", "teacher")
-    assert client.post("/api/subjects/sub_math/chats", json={}).status_code == 403
+    assert client.post("/api/subjects/sub_math/chats", json={}).status_code == 201
     login_as(client, "unrelated@example.edu", "teacher")
     assert (
         client.get(

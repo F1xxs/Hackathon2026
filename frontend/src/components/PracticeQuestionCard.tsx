@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react'
+import MarkdownContent from '../chat/MarkdownContent'
+import type { FormEvent } from 'react'
+import { getTest, submitAttempt, newClientId } from '../tutor/api'
+import type { AnswerInput, Attempt, PublicQuestion } from '../tutor/types'
+
+function answerOf(question: PublicQuestion, selectedOptionId: string, text: string): AnswerInput | null {
+  if (question.answer_type === 'single_choice') return selectedOptionId ? { selectedOptionId } : null
+  return text.trim() ? { text: text.trim() } : null
+}
+
+function resultLabel(result: Attempt['result']): string {
+  if (result === 'correct') return 'Correct'
+  if (result === 'incorrect') return 'Not quite'
+  if (result === 'partially_correct') return 'Partially correct'
+  return 'Grading…'
+}
+
+/** Renders a practice question embedded in a chat message and handles submitting an attempt. */
+export default function PracticeQuestionCard({ chatId, question, csrfToken, onAttempt }: { chatId: string; question: PublicQuestion; csrfToken: string; onAttempt: () => void }) {
+  const [selectedOptionId, setSelectedOptionId] = useState('')
+  const [text, setText] = useState('')
+  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getTest(chatId, question.test_id, controller.signal).then(detail => {
+      if (!controller.signal.aborted) setAttempt(detail.attempts.at(-1) ?? null)
+    }).catch(() => { /* No prior attempt is the common case; nothing to show. */ })
+    return () => controller.abort()
+  }, [chatId, question.test_id])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const answer = answerOf(question, selectedOptionId, text)
+    if (!answer) return
+    setPending(true)
+    setError('')
+    try {
+      setAttempt(await submitAttempt(chatId, question.test_id, newClientId(), answer, csrfToken))
+      onAttempt()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to submit your answer. Please try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function refreshGrading() {
+    try {
+      const detail = await getTest(chatId, question.test_id)
+      setAttempt(detail.attempts.at(-1) ?? null)
+      onAttempt()
+    } catch { /* Keep showing the current state; the user can try again. */ }
+  }
+
+  const answered = Boolean(attempt)
+  return <div className="question-card">
+    <p className="question-kind">{question.source.type === 'course_material' ? 'From your materials' : 'Practice question'}</p>
+    {!answered ? <form onSubmit={submit}>
+      {question.answer_type === 'single_choice' ? <div className="question-options" role="radiogroup" aria-label="Answer options">
+        {question.options.map(option => <label className="question-option" key={option.id}>
+          <input type="radio" name="option" value={option.id} checked={selectedOptionId === option.id} onChange={() => setSelectedOptionId(option.id)} />
+          <span>{option.text}</span>
+        </label>)}
+      </div> : <textarea className="question-text-answer" rows={3} placeholder="Type your answer…" value={text} onChange={event => setText(event.target.value)} />}
+      <button type="submit" className="new-chat question-submit" disabled={pending || !answerOf(question, selectedOptionId, text)}>{pending ? 'Submitting…' : 'Submit answer'}</button>
+      {error && <p className="chat-error" role="alert">{error}</p>}
+    </form> : <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
+      <strong>{resultLabel(attempt?.result ?? null)}</strong>
+      {attempt?.feedback && <MarkdownContent>{attempt.feedback}</MarkdownContent>}
+      {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
+    </div>}
+  </div>
+}

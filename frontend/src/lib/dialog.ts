@@ -1,6 +1,6 @@
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 
-export function keepFocusInDialog(event: KeyboardEvent<HTMLDialogElement>) {
+export function keepFocusInDialog(event: ReactKeyboardEvent<HTMLDialogElement>) {
   if (event.key !== 'Tab') return
   const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
     'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled)',

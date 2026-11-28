@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from backend.services.llm import Option
+from backend.schemas.llm import Option
 
 
 class ErrorBody(BaseModel):
@@ -63,6 +63,7 @@ class Chat(BaseModel):
     subject_id: str
     title: str
     created_at: datetime
+    connection_id: str | None = None
 
 
 class QuestionSource(BaseModel):

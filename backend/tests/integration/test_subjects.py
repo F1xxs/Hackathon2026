@@ -105,3 +105,33 @@ def test_student_and_other_teacher_cannot_manage_subjects(client):
     )
     client.headers.pop("X-CSRF-Token")
     assert client.post("/api/subjects", json={"name": "No CSRF"}).status_code == 403
+
+
+def test_teacher_chat_keeps_student_conversations_private(client, monkeypatch):
+    from backend.services.llm import LLM
+    from tests.helpers import chat, enroll
+
+    student_id = login_as(client)
+    enroll(client, student_id)
+    student_chat = chat(client)
+    login_as(client, "teacher@example.edu", "teacher")
+    created = client.post('/api/subjects/sub_math/chats', json={'title': 'Teacher preparation'})
+    assert created.status_code == 201
+    teacher_chat = created.json()['id']
+    monkeypatch.setattr(LLM, 'complete', lambda *args: {'content': 'A teaching hint.', 'question': None})
+    reply = client.post(f'/api/chats/{teacher_chat}/messages', json={'content': 'Help prepare a lesson', 'client_message_id': 'teacher-message'})
+    assert reply.status_code == 201
+    assert reply.json()['assistant_message']['content'] == 'A teaching hint.'
+    from datetime import UTC, datetime, timedelta
+    current = datetime.now(UTC)
+    period = {'from': (current - timedelta(days=1)).isoformat(), 'to': (current + timedelta(days=1)).isoformat()}
+    dashboard = client.get('/api/subjects/sub_math/dashboard', params=period)
+    assert dashboard.status_code == 200
+    assert dashboard.json()['data']['activity']['summary']['student_prompt_count'] == 0
+    assert dashboard.json()['data']['activity']['summary']['active_students'] == 0
+    assert [row['id'] for row in client.get('/api/subjects/sub_math/chats').json()['items']] == [teacher_chat]
+    assert client.get(f'/api/chats/{student_chat}/messages').status_code == 404
+    login_as(client)
+    assert client.get(f'/api/chats/{teacher_chat}/messages').status_code == 404
+    login_as(client, 'other-teacher@example.edu', 'teacher')
+    assert client.post('/api/subjects/sub_math/chats', json={}).status_code == 404

@@ -1,5 +1,6 @@
 import ipaddress
 import logging
+import re
 import socket
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -19,7 +20,16 @@ from backend.services.vision import Vision
 logger = logging.getLogger(__name__)
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
-SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".pdf", ".docx"} | IMAGE_SUFFIXES
+SUPPORTED_SUFFIXES = {
+    ".txt",
+    ".md",
+    ".csv",
+    ".json",
+    ".html",
+    ".htm",
+    ".pdf",
+    ".docx",
+} | IMAGE_SUFFIXES
 
 
 @dataclass(frozen=True)
@@ -33,19 +43,27 @@ class TextHTMLParser(HTMLParser):
         super().__init__()
         self.parts: list[str] = []
         self.hidden = 0
+        self.in_title = False
+        self.title_parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "title":
+            self.in_title = True
         if tag in {"script", "style"}:
             self.hidden += 1
         if tag in {"p", "div", "br", "li", "h1", "h2", "h3", "tr"}:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self.in_title = False
         if tag in {"script", "style"}:
             self.hidden = max(0, self.hidden - 1)
 
     def handle_data(self, data: str) -> None:
-        if not self.hidden:
+        if self.in_title:
+            self.title_parts.append(data)
+        elif not self.hidden:
             self.parts.append(data)
 
 
@@ -71,13 +89,15 @@ def _reject_private_targets(hostname: str) -> None:
             raise LinkFetchError("This host resolves to a non-public address")
 
 
-def fetch_link_text(url: str) -> str:
-    """Fetches an http(s) page and returns its visible text. Teacher-submitted
+def fetch_link_page(url: str) -> tuple[str, str]:
+    """Fetch an http(s) page and return its title and visible text. Teacher-submitted
     URLs are untrusted input, so: no redirects (each hop would need the same
     validation), a byte cap, and only text/html content types are accepted."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise LinkFetchError("Only http/https URLs can be fetched")
+    if parsed.username is not None or parsed.password is not None:
+        raise LinkFetchError("URLs must not contain credentials")
     _reject_private_targets(parsed.hostname)
     try:
         with httpx.stream(
@@ -89,7 +109,7 @@ def fetch_link_text(url: str) -> str:
         ) as response:
             if response.status_code >= 300:
                 raise LinkFetchError(f"Request returned HTTP {response.status_code}")
-            content_type = response.headers.get("content-type", "")
+            content_type = response.headers.get("content-type", "").lower()
             if "html" not in content_type and "text" not in content_type:
                 raise LinkFetchError("Only HTML/text pages can be fetched")
             body = b""
@@ -100,9 +120,23 @@ def fetch_link_text(url: str) -> str:
             text = body.decode(response.encoding or "utf-8", errors="replace")
     except httpx.HTTPError as exc:
         raise LinkFetchError("Unable to fetch this URL") from exc
+    if "html" not in content_type.lower():
+        return "", _clean_website_spacing(text)
     parser = TextHTMLParser()
     parser.feed(text)
-    return "".join(parser.parts)
+    return (
+        " ".join("".join(parser.title_parts).split())[:500],
+        _clean_website_spacing("".join(parser.parts)),
+    )
+
+
+def _clean_website_spacing(text: str) -> str:
+    lines = "\n".join(line.rstrip() for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", lines).strip()
+
+
+def fetch_link_text(url: str) -> str:
+    return fetch_link_page(url)[1]
 
 
 def extract_pages(
@@ -149,8 +183,10 @@ def extract_pages(
         yield TextChunk(text)
     elif suffix in IMAGE_SUFFIXES:
         if vision is None:
-            raise ValueError("Configure VISION_MODEL and VISION_API_KEY to upload images")
-        yield checked(vision.analyze(path))
+            raise ValueError(
+                "Configure VISION_MODEL and VISION_API_KEY to upload images"
+            )
+        yield checked(vision.analyze(path, filename=filename))
     elif suffix in SUPPORTED_SUFFIXES:
         # Limit reads independently of the upload cap (UTF-8 can be up to 4 bytes/char).
         with path.open("r", encoding="utf-8-sig") as source:
@@ -199,7 +235,9 @@ def document_chunks(
                 raise LinkFetchError("Fetched page was empty or too large")
             text = f"{document['title']}\n{document['url']}\n\n{page_text}"
         except LinkFetchError as exc:
-            logger.info("Falling back to bookmark text for %s: %s", document["url"], exc)
+            logger.info(
+                "Falling back to bookmark text for %s: %s", document["url"], exc
+            )
             text = bookmark
         pages = iter([TextChunk(text)])
     else:

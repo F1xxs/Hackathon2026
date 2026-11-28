@@ -99,3 +99,4 @@ node_modules/
 output/playwright/
 backend/data/
 data/
+.playwright-cli/
