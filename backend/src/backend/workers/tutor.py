@@ -2,6 +2,7 @@
 
 import logging
 from threading import Event, Thread
+from typing import Any
 
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
@@ -76,15 +77,17 @@ class TutorWorker:
                     if existing:
                         tid = existing["id"]
                     else:
-                        tid = conn.execute(
+                        new_topic = conn.execute(
                             "INSERT INTO topics VALUES (%s,%s,%s) ON CONFLICT(subject_id,name) DO UPDATE SET name=EXCLUDED.name RETURNING id",
                             (uid("topic"), row["subject_id"], name),
-                        ).fetchone()["id"]
+                        ).fetchone()
+                        assert new_topic is not None
+                        tid = new_topic["id"]
                     if (
                         result.representative_question
                         and result.representative_question.strip()
                     ):
-                        cid = conn.execute(
+                        new_cluster = conn.execute(
                             """INSERT INTO question_clusters VALUES (%s,%s,%s)
                             ON CONFLICT(topic_id,representative_question) DO UPDATE SET representative_question=EXCLUDED.representative_question RETURNING id""",
                             (
@@ -92,7 +95,9 @@ class TutorWorker:
                                 tid,
                                 result.representative_question.strip(),
                             ),
-                        ).fetchone()["id"]
+                        ).fetchone()
+                        assert new_cluster is not None
+                        cid = new_cluster["id"]
                 conn.execute(
                     "UPDATE chat_messages SET analytics_status='completed',topic_id=%s,cluster_id=%s WHERE id=%s",
                     (tid, cid, row["id"]),
@@ -120,15 +125,19 @@ class TutorWorker:
                 + ":"
                 + str(row["question_version"])
             )
-            if not conn.execute(
+            lock = conn.execute(
                 "SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0)) AS locked",
                 (key,),
-            ).fetchone()["locked"]:
+            ).fetchone()
+            assert lock is not None
+            if not lock["locked"]:
                 return
             question = conn.execute(
                 "SELECT * FROM practice_questions WHERE id=%s AND version=%s",
                 (row["question_id"], row["question_version"]),
             ).fetchone()
+            if not question:
+                return
             grade_attempt(conn, self.llm, question, row)
 
     def summarize_one(self) -> None:
@@ -180,7 +189,7 @@ class TutorWorker:
                         else 0,
                     },
                 }
-            data = {
+            data: dict[str, Any] = {
                 "summary": None,
                 "topics_needing_attention": [],
                 "topics_with_stronger_understanding": [],

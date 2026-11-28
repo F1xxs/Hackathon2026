@@ -10,6 +10,7 @@ from zipfile import ZIP_STORED, ZipFile
 
 from fastapi import HTTPException, UploadFile
 from psycopg import Connection
+from psycopg.rows import DictRow
 
 from backend.core.config import Settings
 from backend.db.database import Database
@@ -232,7 +233,7 @@ class KnowledgeService:
             (self.settings.storage_dir / str(document_id)).unlink(missing_ok=True)
 
     def search(
-        self, request: SearchRequest, *, connection: Connection | None = None
+        self, request: SearchRequest, *, connection: Connection[DictRow] | None = None
     ) -> SearchResponse:
         """Return ranked passages with stable chunk IDs and source references for citations."""
         vector = json.dumps(self.embeddings.embed([request.query])[0])
@@ -283,7 +284,7 @@ class KnowledgeService:
         )
 
     def retrieve_context(
-        self, request: SearchRequest, *, connection: Connection | None = None
+        self, request: SearchRequest, *, connection: Connection[DictRow] | None = None
     ) -> ContextResponse:
         """Assemble bounded agent context; sources correspond only to included passages."""
         parts: list[str] = []

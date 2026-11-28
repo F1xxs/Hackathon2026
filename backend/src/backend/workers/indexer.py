@@ -5,6 +5,7 @@ from threading import Event, Thread
 from uuid import uuid4
 
 from psycopg import Connection
+from psycopg.rows import DictRow
 
 from backend.core.config import Settings
 from backend.db.database import Database
@@ -45,7 +46,7 @@ class IndexWorker:
                 (uuid4(),),
             ).fetchone()
 
-    def own_job(self, conn: Connection, document: dict) -> None:
+    def own_job(self, conn: Connection[DictRow], document: dict) -> None:
         row = conn.execute(
             """
             UPDATE documents SET updated_at = now()

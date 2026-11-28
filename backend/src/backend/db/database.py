@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from psycopg import Connection
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
 from backend.core.config import Settings
@@ -12,7 +12,7 @@ from backend.core.config import Settings
 class Database:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.pool = ConnectionPool(
+        self.pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
             settings.database_url,
             min_size=1,
             max_size=10,
@@ -22,7 +22,7 @@ class Database:
         )
 
     @contextmanager
-    def connection(self) -> Iterator[Connection]:
+    def connection(self) -> Iterator[Connection[DictRow]]:
         with self.pool.connection() as conn:
             yield conn
 
@@ -47,12 +47,11 @@ class Database:
                 "INSERT INTO knowledge_config VALUES (1, %s) ON CONFLICT DO NOTHING",
                 (self.settings.index_identity,),
             )
-            if (
-                conn.execute(
-                    "SELECT identity FROM knowledge_config WHERE id = 1"
-                ).fetchone()["identity"]
-                != self.settings.index_identity
-            ):
+            stored = conn.execute(
+                "SELECT identity FROM knowledge_config WHERE id = 1"
+            ).fetchone()
+            assert stored is not None
+            if stored["identity"] != self.settings.index_identity:
                 raise RuntimeError(
                     "Embedding/chunk configuration differs from the stored index. Use a new database or rebuild the index before changing it."
                 )

@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response, Security
 from fastapi.security import APIKeyCookie
 from psycopg import Connection
+from psycopg.rows import DictRow
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from backend.core.helpers import ApiError, database, now, paginate, uid
@@ -86,6 +87,7 @@ def rate_limit(request: Request) -> None:
             ON CONFLICT(key) DO UPDATE SET attempts=auth_limits.attempts+1 RETURNING attempts""",
             (key,),
         ).fetchone()
+    assert row is not None
     if row["attempts"] > request.app.state.settings.auth_rate_limit:
         raise ApiError(429, "rate_limited", "Too many attempts. Try again later.")
 
@@ -123,7 +125,7 @@ def require_role(user: dict, role: str) -> None:
 
 
 def subject_access(
-    conn: Connection, subject_id: str, user: dict, role: str | None = None
+    conn: Connection[DictRow], subject_id: str, user: dict, role: str | None = None
 ) -> dict:
     if role:
         require_role(user, role)

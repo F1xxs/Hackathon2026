@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from fastapi import Request
 from psycopg import Connection
+from psycopg.rows import DictRow
 
 from backend.db.database import Database
 
@@ -64,13 +65,15 @@ def paginate(items: list[dict], limit: int, cursor: str | None, scope: str) -> d
 
 
 @contextmanager
-def generation_lock(db: Database, key: str) -> Iterator[Connection]:
+def generation_lock(db: Database, key: str) -> Iterator[Connection[DictRow]]:
     # A session advisory lock spans commits and provider calls. It is released
     # on connection loss, so a crashed process cannot permanently block a chat.
     with db.connection() as conn:
-        if not conn.execute(
+        lock = conn.execute(
             "SELECT pg_try_advisory_lock(hashtextextended(%s, 0)) AS locked", (key,)
-        ).fetchone()["locked"]:
+        ).fetchone()
+        assert lock is not None
+        if not lock["locked"]:
             raise ApiError(
                 409,
                 "generation_in_progress",

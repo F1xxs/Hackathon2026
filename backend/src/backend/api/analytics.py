@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Query, Request
 from psycopg import Connection
+from psycopg.rows import DictRow
 from pydantic import AwareDatetime, BeforeValidator
 
 from backend.api.accounts import CurrentUser, subject_access
@@ -68,7 +69,7 @@ def ratio(n: int, d: int) -> float | None:
 
 
 class Snapshot:
-    def __init__(self, conn: Connection, subject_id: str, period: Period):
+    def __init__(self, conn: Connection[DictRow], subject_id: str, period: Period):
         self.subject_id, self.period, self.updated_at = subject_id, period, now()
         self.topics = {
             r["id"]: r["name"]
@@ -104,7 +105,7 @@ class Snapshot:
                 "SELECT * FROM practice_questions WHERE subject_id=%s", (subject_id,)
             ).fetchall()
         }
-        self.pairs = {}
+        self.pairs: dict[tuple, dict] = {}
         for p in self.presentations:
             self.pairs.setdefault(
                 (p["user_id"], p["question_id"], p["question_version"]), p
@@ -323,7 +324,7 @@ def check_topic(s: Snapshot, topic_id: str | None) -> None:
         raise ApiError(404, "not_found", "Topic not found.")
 
 
-def insights_data(conn: Connection, subject_id: str, p: Period) -> dict:
+def insights_data(conn: Connection[DictRow], subject_id: str, p: Period) -> dict:
     conn.execute(
         """INSERT INTO teaching_insights(subject_id,period_from,period_to) VALUES (%s,%s,%s)
         ON CONFLICT DO NOTHING""",
@@ -333,6 +334,7 @@ def insights_data(conn: Connection, subject_id: str, p: Period) -> dict:
         "SELECT * FROM teaching_insights WHERE subject_id=%s AND period_from=%s AND period_to=%s",
         (subject_id, p.start, p.end),
     ).fetchone()
+    assert row is not None
     # Refresh requested summaries after five minutes; errors do not loop on each read.
     if (
         row["status"] != "pending"

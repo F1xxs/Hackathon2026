@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from psycopg import Connection
+from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 from pydantic import (
     Field,
@@ -92,7 +93,7 @@ class NewAttempt(Input):
     answer: Answer
 
 
-def owned_chat(conn: Connection, chat_id: str, user: dict) -> dict:
+def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
     require_role(user, "student")
     chat = conn.execute(
         "SELECT * FROM chats WHERE id=%s AND user_id=%s", (chat_id, user["id"])
@@ -107,14 +108,14 @@ def public_message(row: dict) -> dict:
     return {key: row[key] for key in ("id", "role", "content", "created_at", "test")}
 
 
-def topic_exists(conn: Connection, subject_id: str, topic_id: str) -> None:
+def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> None:
     if not conn.execute(
         "SELECT id FROM topics WHERE id=%s AND subject_id=%s", (topic_id, subject_id)
     ).fetchone():
         raise ApiError(404, "not_found", "Topic not found.")
 
 
-def context(conn: Connection, chat: dict, knowledge: KnowledgeService) -> dict:
+def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) -> dict:
     messages = conn.execute(
         "SELECT role,content FROM chat_messages WHERE chat_id=%s ORDER BY created_at DESC,id DESC LIMIT 30",
         (chat["id"],),
@@ -123,6 +124,7 @@ def context(conn: Connection, chat: dict, knowledge: KnowledgeService) -> dict:
     subject = conn.execute(
         "SELECT collection FROM subjects WHERE id=%s", (chat["subject_id"],)
     ).fetchone()
+    assert subject is not None
     material = []
     query = next(
         (message["content"] for message in messages if message["role"] == "user"),
@@ -172,12 +174,12 @@ def context(conn: Connection, chat: dict, knowledge: KnowledgeService) -> dict:
 
 
 def save_question(
-    conn: Connection, subject_id: str, question: GeneratedQuestion
+    conn: Connection[DictRow], subject_id: str, question: GeneratedQuestion
 ) -> dict:
     topic_exists(conn, subject_id, question.topic_id)
     public = question.model_dump(exclude={"answer_key", "rubric"})
     public["source"] = {"type": "ai_generated", "material_id": None, "title": None}
-    return conn.execute(
+    row = conn.execute(
         """INSERT INTO practice_questions(id,version,subject_id,topic_id,public,answer_key,rubric)
         VALUES (%s,1,%s,%s,%s,%s,%s) RETURNING *""",
         (
@@ -189,10 +191,12 @@ def save_question(
             question.rubric,
         ),
     ).fetchone()
+    assert row is not None
+    return row
 
 
 def present(
-    conn: Connection,
+    conn: Connection[DictRow],
     chat: dict,
     question: dict,
     request_body: dict,
@@ -210,6 +214,7 @@ def present(
             Jsonb(request_body),
         ),
     ).fetchone()
+    assert row is not None
     return public_test(row, question)
 
 
@@ -223,7 +228,7 @@ def public_test(presentation: dict, question: dict) -> dict:
     }
 
 
-def load_test(conn: Connection, chat_id: str, test_id: str) -> tuple[dict, dict]:
+def load_test(conn: Connection[DictRow], chat_id: str, test_id: str) -> tuple[dict, dict]:
     presentation = conn.execute(
         "SELECT * FROM test_presentations WHERE id=%s AND chat_id=%s",
         (test_id, chat_id),
@@ -234,6 +239,8 @@ def load_test(conn: Connection, chat_id: str, test_id: str) -> tuple[dict, dict]
         "SELECT * FROM practice_questions WHERE id=%s AND version=%s",
         (presentation["question_id"], presentation["question_version"]),
     ).fetchone()
+    if not question:
+        raise ApiError(404, "not_found", "Test not found.")
     return presentation, question
 
 
@@ -257,7 +264,7 @@ def attempt_public(row: dict) -> dict:
     }
 
 
-def grade_attempt(conn: Connection, llm: LLM, question: dict, row: dict) -> dict:
+def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict) -> dict:
     try:
         if question["public"]["answer_type"] == "single_choice":
             correct = row["answer"]["selected_option_id"] == question["answer_key"]
@@ -278,15 +285,19 @@ def grade_attempt(conn: Connection, llm: LLM, question: dict, row: dict) -> dict
                     },
                 )
             )
-        return conn.execute(
+        graded = conn.execute(
             "UPDATE test_attempts SET grading_status='completed',result=%s,feedback=%s WHERE id=%s RETURNING *",
             (grade.result, grade.feedback, row["id"]),
         ).fetchone()
+        assert graded is not None
+        return graded
     except (ApiError, ValidationError):
-        return conn.execute(
+        failed = conn.execute(
             "UPDATE test_attempts SET grading_status='failed' WHERE id=%s RETURNING *",
             (row["id"],),
         ).fetchone()
+        assert failed is not None
+        return failed
 
 
 @router.post("/subjects/{subject_id}/chats", status_code=201, response_model=Chat)
@@ -295,10 +306,12 @@ def create_chat(
 ) -> dict:
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, "student")
-        return conn.execute(
+        row = conn.execute(
             "INSERT INTO chats(id,subject_id,user_id,title) VALUES (%s,%s,%s,%s) RETURNING id,subject_id,title,created_at",
             (uid("chat"), subject_id, user["id"], body.title),
         ).fetchone()
+        assert row is not None
+        return row
 
 
 @router.get("/subjects/{subject_id}/chats", response_model=Page[Chat])
@@ -389,6 +402,7 @@ def send_message(
                     "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s",
                     (chat_id,),
                 )
+            assert msg is not None
             conn.commit()
             try:
                 generated = TutorReply.model_validate(
@@ -406,6 +420,7 @@ def send_message(
                     "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,%s,'completed') RETURNING *",
                     (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(test)),
                 ).fetchone()
+                assert reply is not None
                 conn.execute(
                     "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s",
                     (chat_id,),
@@ -423,6 +438,8 @@ def send_message(
                     "The tutor could not respond. Retry this request.",
                     user_message_id=msg["id"],
                 ) from None
+    assert msg is not None
+    assert reply is not None
     return {
         "user_message": public_message(msg),
         "assistant_message": public_message(reply),
@@ -461,9 +478,9 @@ def new_test(
                     "idempotency_conflict",
                     "This request ID already has a different payload.",
                 )
-            _, question = load_test(conn, chat_id, old["id"])
+            _, old_question = load_test(conn, chat_id, old["id"])
             response.status_code = 200
-            return public_test(old, question)
+            return public_test(old, old_question)
         if body.topic_id:
             topic_exists(conn, chat["subject_id"], body.topic_id)
         selected_topic = body.topic_id
@@ -473,7 +490,7 @@ def new_test(
                 (chat_id,),
             ).fetchone()
             selected_topic = latest["topic_id"] if latest else None
-        question = None
+        question: dict | None = None
         if body.source_preference != "ai_generated":
             question = conn.execute(
                 """SELECT q.* FROM practice_questions q
@@ -616,10 +633,12 @@ def submit_attempt(
                 "invalid_answer",
                 "Answer does not match the question type or options.",
             )
-        number = conn.execute(
+        number_row = conn.execute(
             "SELECT coalesce(max(attempt_number),0)+1 AS n FROM test_attempts WHERE user_id=%s AND question_id=%s AND question_version=%s",
             (user["id"], question["id"], question["version"]),
-        ).fetchone()["n"]
+        ).fetchone()
+        assert number_row is not None
+        number = number_row["n"]
         row = conn.execute(
             """INSERT INTO test_attempts(id,test_id,user_id,question_id,question_version,client_attempt_id,answer,attempt_number,grading_method)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
@@ -635,6 +654,7 @@ def submit_attempt(
                 "answer_key" if single else "ai",
             ),
         ).fetchone()
+        assert row is not None
         conn.execute(
             "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat_id,)
         )
