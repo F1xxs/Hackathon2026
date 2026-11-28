@@ -939,3 +939,75 @@
 .stats-more {
   align-self: flex-start;
 }
+
+/* AI summary: loading dots while it generates, then a letter wave on arrival
+   (same feel as tutor replies in the chat). */
+.stats-insights__loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--mint);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.stats-typing-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.stats-typing-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: stats-typing-dot 1.2s ease-in-out infinite;
+}
+
+.stats-typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.stats-typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes stats-typing-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+.stats-wave-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.stats-wave-char {
+  display: inline-block;
+  animation: stats-wave-in 560ms cubic-bezier(0.22, 0.8, 0.36, 1) both;
+}
+
+@keyframes stats-wave-in {
+  0% { opacity: 0; transform: translateY(0.6em); }
+  55% { opacity: 1; transform: translateY(-0.14em); }
+  100% { opacity: 1; transform: none; }
+}
+
+.stats-reveal {
+  animation: stats-reveal-in 360ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes stats-reveal-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-typing-dots span,
+  .stats-wave-char,
+  .stats-reveal {
+    animation: none;
+  }
+}

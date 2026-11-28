@@ -260,13 +260,53 @@ function PracticeQuestionCard({ chatId, question, csrfToken }: { chatId: string;
   </div>
 }
 
-function AssistantMessage({ chatId, message, csrfToken }: { chatId: string; message: Message; csrfToken: string }) {
-  return <article className="assistant-message" aria-label="Lecly reply">
+/** A message the student just sent, shown before the server confirms it. */
+type LocalMessage = Message & { localKey?: string }
+
+const WAVE_MIN_CHARS_PER_SEC = 135
+const WAVE_MAX_MS = 1870 // long replies speed up to finish in about this time
+const WAVE_LETTER_MS = 560 // one letter's rise-and-settle, matches markdown.css
+
+/**
+ * Plays the letter wave for a new reply, then returns to plain markdown so the
+ * text reads and copies normally. The backend sends the whole reply at once.
+ */
+function useWave(length: number, animate: boolean): [number | undefined, boolean] {
+  const [playing, setPlaying] = useState(() =>
+    animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const msPerChar = Math.min(1000 / WAVE_MIN_CHARS_PER_SEC, WAVE_MAX_MS / Math.max(1, length))
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setTimeout(() => setPlaying(false), length * msPerChar + WAVE_LETTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [playing, length, msPerChar])
+  return [playing ? msPerChar : undefined, !playing]
+}
+
+function AssistantMessage({ chatId, message, csrfToken, entering = false }: {
+  chatId: string; message: Message; csrfToken: string; entering?: boolean
+}) {
+  const [waveMsPerChar, revealed] = useWave(message.content.length, entering)
+  const articleRef = useRef<HTMLElement>(null)
+  // A reply taller than the chat starts from its first line instead of its end.
+  useEffect(() => {
+    const article = articleRef.current
+    const list = article?.closest('.chat-body')
+    if (entering && article && list && article.offsetHeight > list.clientHeight * 0.8) article.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [entering])
+  return <article ref={articleRef} className={`assistant-message${entering ? ' message-enter' : ''}`} aria-label="Lecly reply" aria-busy={!revealed}>
     <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Your study companion</span></div>
     <div className="assistant-content">
-      <MarkdownContent>{message.content}</MarkdownContent>
-      {message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} />}
+      <MarkdownContent waveMsPerChar={waveMsPerChar}>{message.content}</MarkdownContent>
+      {revealed && message.test && <div className={entering ? 'message-enter' : undefined}><PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} /></div>}
     </div>
+  </article>
+}
+
+function TypingIndicator() {
+  return <article className="assistant-message message-enter" aria-label="Lecly is writing" role="status">
+    <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Thinking…</span></div>
+    <div className="assistant-content"><span className="typing-dots" aria-hidden="true"><span /><span /><span /></span></div>
   </article>
 }
 
@@ -290,6 +330,10 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  const [waitingChatId, setWaitingChatId] = useState<string | null>(null)
+  // Only messages added during this visit animate in; loaded history appears at once.
+  const [liveMessageKeys, setLiveMessageKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const markLive = (key: string) => setLiveMessageKeys(current => new Set(current).add(key))
   const desktopSearchRef = useRef<HTMLInputElement>(null)
   const mobileSearchRef = useRef<HTMLInputElement>(null)
   const mobileSidebarRef = useRef<HTMLDialogElement>(null)
@@ -335,7 +379,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
     return () => window.removeEventListener('keydown', searchShortcut)
   }, [activity])
 
-  useLayoutEffect(() => { const list = messageListRef.current; if (list) list.scrollTop = list.scrollHeight }, [route, messages.length])
+  useLayoutEffect(() => { const list = messageListRef.current; if (list) list.scrollTop = list.scrollHeight }, [route, messages.length, waitingChatId])
 
   useEffect(() => {
     if (!subject?.id || editor || activity || !window.matchMedia('(min-width: 761px)').matches) return
@@ -399,17 +443,37 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
     if (!subject || !text || sending) return
     setSending(true)
     setSendError('')
+    let shown: { chatId: string; localKey: string } | null = null
     try {
       const title = text.length > 60 ? `${text.slice(0, 59)}…` : text
       const chat = await ensureChat(title)
       if (pendingSend.current?.chatId !== chat.id || pendingSend.current.text !== text) pendingSend.current = { chatId: chat.id, text, id: newClientId() }
-      const result = await sendMessage(chat.id, text, pendingSend.current.id, csrfToken)
-      setMessagesByChat(current => ({ ...current, [chat.id]: [...(current[chat.id] ?? []), result.user_message, result.assistant_message] }))
-      pendingSend.current = null
+      // Show the student's message right away; the reply follows when the tutor answers.
+      const localKey = newClientId()
+      const optimistic: LocalMessage = { id: localKey, localKey, role: 'user', content: text, created_at: new Date().toISOString(), test: null }
+      markLive(localKey)
+      shown = { chatId: chat.id, localKey }
+      setMessagesByChat(current => ({ ...current, [chat.id]: [...(current[chat.id] ?? []), optimistic] }))
       setDrafts(current => ({ ...current, [chat.id]: '' }))
+      setWaitingChatId(chat.id)
+      const result = await sendMessage(chat.id, text, pendingSend.current.id, csrfToken)
+      markLive(result.assistant_message.id)
+      setMessagesByChat(current => ({ ...current, [chat.id]: [
+        ...(current[chat.id] ?? []).map(item => (item as LocalMessage).localKey === localKey ? { ...result.user_message, localKey } : item),
+        result.assistant_message,
+      ] }))
+      pendingSend.current = null
     } catch (error) {
+      if (shown) {
+        const { chatId, localKey } = shown
+        setMessagesByChat(current => ({ ...current, [chatId]: (current[chatId] ?? []).filter(item => (item as LocalMessage).localKey !== localKey) }))
+        setDrafts(current => ({ ...current, [chatId]: text }))
+      }
       setSendError(errorMessage(error, 'The tutor could not respond. Please try again.'))
-    } finally { setSending(false) }
+    } finally {
+      setWaitingChatId(null)
+      setSending(false)
+    }
   }
 
   async function handleCreateTest() {
@@ -483,9 +547,13 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
             : hasConversation ? <section className="conversation-content" aria-labelledby="conversation-title">
               <div className="conversation-title"><p><Icon name="bookCard" /><span>{subject.name}</span></p><h1 id="conversation-title">{activeChat?.title}</h1></div>
               <div className="date-separator"><span>{dateFormat.format(new Date(messages[0].created_at))}</span></div>
-              <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant'
-                ? <AssistantMessage key={message.id} chatId={activeChat!.id} message={message} csrfToken={csrfToken} />
-                : <article className="user-message" key={message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={message.created_at}>{timeFormat.format(new Date(message.created_at))}</time></div><p>{message.content}</p></article>)}</div>
+              <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => {
+                const key = (message as LocalMessage).localKey ?? message.id
+                const entering = liveMessageKeys.has(key)
+                return message.role === 'assistant'
+                ? <AssistantMessage key={key} chatId={activeChat!.id} message={message} csrfToken={csrfToken} entering={entering} />
+                : <article className={`user-message${entering ? ' message-enter' : ''}`} key={key} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={message.created_at}>{timeFormat.format(new Date(message.created_at))}</time></div><p>{message.content}</p></article>
+              })}{waitingChatId === activeChat?.id && <TypingIndicator />}</div>
             </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.name}</h1><p>Ask a question, or try a quick prompt.</p><div className="activity-grid">
               {activities.map(item => <button className="activity-card" disabled={sending} onClick={() => setActivity(item)} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}
             </div></section>}
