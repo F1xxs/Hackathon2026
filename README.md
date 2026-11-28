@@ -166,7 +166,13 @@ Each API process runs one worker unless disabled. Multiple processes must share 
 originals directory; this implementation targets a single host. Multi-host ingestion
 would need shared/object storage. Startup creates the initial schema and rejects
 incompatible provider/model/dimension/chunk settings. Switching these settings requires
-a new database and re-ingestion; future schema changes will need migrations.
+rebuilding the derived index and reprocessing documents; future schema changes need migrations.
+For a local switch to `bge-m3` with 1024 dimensions, run
+`bash scripts/rebuild-bge-m3-index.sh` from the repository root. The script validates
+the configured model and source files, stops the backend, saves a full database backup
+in `.local/backups/`, resets only the vectors and indexing state in one transaction,
+and restarts the backend to process the queue. Accounts, subjects, chats and original
+files are retained. The configured embedding service must be available for jobs to finish.
 
 For an agent inside the running FastAPI process, the typed service at
 `request.app.state.knowledge` exposes `search(SearchRequest(...))` and

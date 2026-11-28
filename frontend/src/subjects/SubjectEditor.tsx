@@ -112,6 +112,13 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     finally { if (linkChecks.current.get(link.id) === controller) linkChecks.current.delete(link.id) }
   }
 
+  function closeEditor() {
+    if (pending) return
+    // Restore the native dialog's focus before React removes its DOM node.
+    dialogRef.current?.close()
+    onClose()
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (pending || checkingLinks) return
@@ -171,7 +178,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     <form className="subject-editor-form" onSubmit={save} onChange={() => { setNotice(''); setError('') }}>
       <header className="subject-editor-header">
         <div><h2 id="subject-editor-title">{subject ? 'Edit subject' : 'Create a subject'}</h2><p className="editor-description">Add source content to the subject’s knowledge base.</p></div>
-        <button className="text-button" type="button" disabled={pending} onClick={onClose}>Close</button>
+        <button className="text-button" type="button" disabled={pending} onClick={closeEditor}>Close</button>
       </header>
       <div className="subject-editor-content">
         {error && <p className="editor-error editor-feedback" role="alert">{error}</p>}
@@ -225,7 +232,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
           <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span></li>)}</ul>
         </section>}
       </div>
-      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={onClose}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
+      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
     </form>
   </dialog>
 }

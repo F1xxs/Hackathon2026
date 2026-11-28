@@ -337,6 +337,13 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
 
   useLayoutEffect(() => { const list = messageListRef.current; if (list) list.scrollTop = list.scrollHeight }, [route, messages.length])
 
+  useEffect(() => {
+    if (!subject?.id || editor || activity || !window.matchMedia('(min-width: 761px)').matches) return
+    // Wait until dialog cleanup and the subject's composer have both settled.
+    const frame = requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [subject?.id, activeChatId, editor, activity])
+
   // Load the user's subjects once, then eagerly load every subject's chats
   // (small lists in practice) so sidebar search works across all of them.
   useEffect(() => {
