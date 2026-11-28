@@ -3,16 +3,21 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Request, UploadFile
+from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, subject_access
 from backend.core.helpers import database
-from backend.schemas.knowledge import UploadResponse
+from backend.schemas.knowledge import LinkBatch, LinkCheckResponse, LinkInput, LinkResult, UploadResponse
 from backend.services.knowledge import KnowledgeService
 
 router = APIRouter(
     prefix="/api/subjects/{subject_id}",
     tags=["materials"],
 )
+
+
+class AddLinks(BaseModel):
+    links: list[LinkInput] = Field(min_length=1, max_length=100)
 
 
 @router.post("/materials", status_code=202, response_model=UploadResponse)
@@ -32,3 +37,29 @@ def upload_materials(
         subject = subject_access(conn, subject_id, user, "teacher")
     knowledge: KnowledgeService = request.app.state.knowledge
     return knowledge.upload_files(files, subject["collection"])
+
+
+@router.post("/links", status_code=202, response_model=list[LinkResult])
+def add_links(
+    subject_id: str, body: AddLinks, request: Request, user: CurrentUser
+) -> list[LinkResult]:
+    """Saves bookmarks into this subject's own collection. Indexes only the
+    supplied title/description until the teacher runs the check endpoint (or
+    the background worker's best-effort fetch succeeds)."""
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+    knowledge: KnowledgeService = request.app.state.knowledge
+    return knowledge.save_links(LinkBatch(collection=subject["collection"], links=body.links))
+
+
+@router.post("/links/check", response_model=LinkCheckResponse)
+def check_links(
+    subject_id: str, request: Request, user: CurrentUser
+) -> LinkCheckResponse:
+    """Synchronously retries fetching every saved link in this subject and
+    reports which ones failed. Successful fetches replace that link's indexed
+    content with the real page text."""
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+    knowledge: KnowledgeService = request.app.state.knowledge
+    return LinkCheckResponse(results=knowledge.check_links(subject["collection"]))

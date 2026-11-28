@@ -14,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from backend.api.accounts import CurrentUser, Input, require_role, subject_access
+from backend.api.accounts import CurrentUser, Input, subject_access
 from backend.core.helpers import ApiError, database, generation_lock, paginate, uid
 from backend.schemas.knowledge import SearchRequest
 from backend.schemas.tutor import (
@@ -94,13 +94,12 @@ class NewAttempt(Input):
 
 
 def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
-    require_role(user, "student")
     chat = conn.execute(
         "SELECT * FROM chats WHERE id=%s AND user_id=%s", (chat_id, user["id"])
     ).fetchone()
     if not chat:
         raise ApiError(404, "not_found", "Chat not found.")
-    subject_access(conn, chat["subject_id"], user, "student")
+    subject_access(conn, chat["subject_id"], user, user["role"])
     return chat
 
 
@@ -143,6 +142,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
                     collection=subject["collection"],
                     limit=8,
                     max_context_chars=12000,
+                    min_score=knowledge.settings.rag_min_score,
                 ),
                 connection=conn,
             )
@@ -301,12 +301,55 @@ def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict
         return failed
 
 
+def answer_description(question: dict, answer: dict) -> str:
+    if question["public"]["answer_type"] == "single_choice":
+        selected_id = answer.get("selected_option_id")
+        option = next(
+            (o for o in question["public"]["options"] if o["id"] == selected_id),
+            None,
+        )
+        return option["text"] if option else str(selected_id)
+    return answer.get("text", "")
+
+
+def react_to_attempt(
+    conn: Connection[DictRow],
+    chat: dict,
+    llm: LLM,
+    knowledge: KnowledgeService,
+    question: dict,
+    attempt: dict,
+) -> None:
+    """Lets the tutor (in its configured persona) respond in the chat to the
+    student's own answer and whether it was correct — not just the bare
+    grading record. Best-effort: a failure here never fails the attempt
+    submission itself, since grading already succeeded."""
+    try:
+        payload = context(conn, chat, knowledge)
+        payload["answer_check"] = {
+            "question_text": question["public"]["question_text"],
+            "student_answer": answer_description(question, attempt["answer"]),
+            "result": attempt["result"],
+            "feedback": attempt["feedback"],
+        }
+        reply = TutorReply.model_validate(llm.complete("tutor", payload))
+        conn.execute(
+            "INSERT INTO chat_messages(id,chat_id,role,content,analytics_status) VALUES (%s,%s,'assistant',%s,'completed')",
+            (uid("msg"), chat["id"], reply.content),
+        )
+        conn.execute(
+            "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat["id"],)
+        )
+    except (ApiError, ValidationError, EmbeddingError):
+        pass
+
+
 @router.post("/subjects/{subject_id}/chats", status_code=201, response_model=Chat)
 def create_chat(
     subject_id: str, body: NewChat, request: Request, user: CurrentUser
 ) -> dict:
     with database(request).connection() as conn:
-        subject_access(conn, subject_id, user, "student")
+        subject_access(conn, subject_id, user, user["role"])
         row = conn.execute(
             "INSERT INTO chats(id,subject_id,user_id,title) VALUES (%s,%s,%s,%s) RETURNING id,subject_id,title,created_at",
             (uid("chat"), subject_id, user["id"], body.title),
@@ -324,7 +367,7 @@ def list_chats(
     cursor: str | None = None,
 ) -> dict:
     with database(request).connection() as conn:
-        subject_access(conn, subject_id, user, "student")
+        subject_access(conn, subject_id, user, user["role"])
         rows = conn.execute(
             "SELECT id,subject_id,title,created_at FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
             (subject_id, user["id"]),
@@ -604,7 +647,7 @@ def submit_attempt(
         db,
         "attempt:" + user["id"] + ":" + question["id"] + ":" + str(question["version"]),
     ) as conn:
-        owned_chat(conn, chat_id, user)
+        chat = owned_chat(conn, chat_id, user)
         row = conn.execute(
             "SELECT * FROM test_attempts WHERE test_id=%s AND client_attempt_id=%s",
             (test_id, body.client_attempt_id),
@@ -662,6 +705,16 @@ def submit_attempt(
         conn.commit()
         row = grade_attempt(conn, request.app.state.llm, question, row)
         conn.commit()
-        if row["grading_status"] != "completed":
+        if row["grading_status"] == "completed":
+            react_to_attempt(
+                conn,
+                chat,
+                request.app.state.llm,
+                request.app.state.knowledge,
+                question,
+                row,
+            )
+            conn.commit()
+        else:
             response.status_code = 202
         return attempt_public(row)

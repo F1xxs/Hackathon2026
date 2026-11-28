@@ -20,6 +20,7 @@ from backend.schemas.knowledge import (
     Document,
     DocumentPage,
     LinkBatch,
+    LinkCheckResult,
     LinkResult,
     SearchHit,
     SearchRequest,
@@ -27,8 +28,14 @@ from backend.schemas.knowledge import (
     UploadResponse,
     UploadResult,
 )
-from backend.services.embeddings import Embeddings
-from backend.services.extraction import SUPPORTED_SUFFIXES
+from backend.services.embeddings import EmbeddingError, Embeddings
+from backend.services.extraction import (
+    SUPPORTED_SUFFIXES,
+    LinkFetchError,
+    TextChunk,
+    fetch_link_text,
+    split_chunks,
+)
 
 
 class KnowledgeService:
@@ -176,6 +183,92 @@ class KnowledgeService:
                 results.append(
                     LinkResult(
                         document=Document.model_validate(row), duplicate=duplicate
+                    )
+                )
+        return results
+
+    def check_links(self, collection: str) -> list[LinkCheckResult]:
+        """Synchronously (re)fetches every link document in a collection, replacing
+        its chunks with the real page content on success. Unlike the background
+        indexer's fallback, a fetch failure here is reported, not swallowed, so
+        the caller can see exactly which links need attention."""
+        with self.database.connection() as conn:
+            links = conn.execute(
+                "SELECT id, url, title FROM documents WHERE collection = %s AND kind = 'link'",
+                (collection,),
+            ).fetchall()
+        results: list[LinkCheckResult] = []
+        for link in links:
+            with self.database.connection() as conn:
+                claimed = conn.execute(
+                    """UPDATE documents SET status = 'processing', updated_at = now()
+                    WHERE id = %s AND status <> 'processing' RETURNING id""",
+                    (link["id"],),
+                ).fetchone()
+            if claimed is None:
+                continue
+            try:
+                page_text = fetch_link_text(link["url"]).strip()
+                if not page_text:
+                    raise LinkFetchError("The page had no extractable text")
+                text = f"{link['title']}\n{link['url']}\n\n{page_text}"
+                chunks = list(
+                    split_chunks(
+                        iter([TextChunk(text)]),
+                        self.settings.chunk_size,
+                        self.settings.chunk_overlap,
+                    )
+                )
+                if not chunks:
+                    raise LinkFetchError("The page had no extractable text")
+                vectors = self.embeddings.embed([chunk.text for chunk in chunks])
+                with self.database.connection() as conn:
+                    conn.execute(
+                        "DELETE FROM chunks WHERE document_id = %s", (link["id"],)
+                    )
+                    with conn.cursor() as cursor:
+                        cursor.executemany(
+                            """INSERT INTO chunks (document_id, ordinal, text, page, embedding)
+                            VALUES (%s, %s, %s, %s, %s::vector)""",
+                            [
+                                (link["id"], index, chunk.text, None, json.dumps(vector))
+                                for index, (chunk, vector) in enumerate(
+                                    zip(chunks, vectors, strict=True)
+                                )
+                            ],
+                        )
+                    conn.execute(
+                        """UPDATE documents SET status = 'ready', chunk_count = %s,
+                        error = NULL, updated_at = now() WHERE id = %s""",
+                        (len(chunks), link["id"]),
+                    )
+                results.append(
+                    LinkCheckResult(
+                        document_id=link["id"],
+                        url=link["url"],
+                        title=link["title"],
+                        success=True,
+                        chunk_count=len(chunks),
+                    )
+                )
+            except (LinkFetchError, EmbeddingError) as exc:
+                with self.database.connection() as conn:
+                    conn.execute(
+                        "DELETE FROM chunks WHERE document_id = %s", (link["id"],)
+                    )
+                    conn.execute(
+                        """UPDATE documents SET status = 'failed', error = %s,
+                        chunk_count = 0, updated_at = now() WHERE id = %s""",
+                        (str(exc), link["id"]),
+                    )
+                results.append(
+                    LinkCheckResult(
+                        document_id=link["id"],
+                        url=link["url"],
+                        title=link["title"],
+                        success=False,
+                        chunk_count=0,
+                        error=str(exc),
                     )
                 )
         return results

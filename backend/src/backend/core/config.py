@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,9 +35,18 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
     llm_timeout_seconds: float = Field(default=45, ge=1, le=120)
+    tutor_persona: Literal["encouraging", "sarcastic"] = "encouraging"
+    rag_min_score: float = Field(default=0.2, ge=-1.0, le=1.0)
+    vision_base_url: str = "https://api.openai.com/v1"
+    vision_api_key: SecretStr = SecretStr("")
+    vision_model: str = ""
+    vision_timeout_seconds: float = Field(default=60, ge=1, le=180)
     create_test_teacher: bool = False
     test_teacher_email: str = "teacher@test.local"
     test_teacher_password: str = "TeacherPass123!"
+    create_test_student: bool = False
+    test_student_email: str = "student@test.local"
+    test_student_password: str = "StudentPass123!"
 
     @model_validator(mode="after")
     def validate_configuration(self) -> "Settings":

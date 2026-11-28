@@ -11,6 +11,7 @@ from backend.core.config import Settings
 from backend.db.database import Database
 from backend.services.embeddings import Embeddings
 from backend.services.extraction import document_chunks
+from backend.services.vision import Vision
 
 logger = logging.getLogger(__name__)
 
@@ -18,10 +19,17 @@ logger = logging.getLogger(__name__)
 class IndexWorker:
     """Database-backed queue with bounded batches and renewable, fenced job leases."""
 
-    def __init__(self, database: Database, embeddings: Embeddings, settings: Settings):
+    def __init__(
+        self,
+        database: Database,
+        embeddings: Embeddings,
+        settings: Settings,
+        vision: Vision | None = None,
+    ):
         self.database = database
         self.embeddings = embeddings
         self.settings = settings
+        self.vision = vision
         self.stop = Event()
         self.thread = Thread(target=self.run, name="knowledge-indexer", daemon=True)
 
@@ -66,7 +74,7 @@ class IndexWorker:
                 )
             count = 0
             for batch in batched(
-                document_chunks(document, self.settings),
+                document_chunks(document, self.settings, self.vision),
                 self.settings.embedding_batch_size,
             ):
                 if self.stop.is_set():
