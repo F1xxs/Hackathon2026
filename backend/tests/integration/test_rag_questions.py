@@ -1,0 +1,339 @@
+from uuid import uuid4
+
+from backend.services.llm import LLM
+from tests.helpers import chat, enroll, login_as
+
+
+QUESTION = {
+    "topic_id": "topic_derivatives",
+    "question_text": "Differentiate x squared.",
+    "answer_type": "free_text",
+    "options": [],
+    "answer_key": None,
+    "rubric": "The derivative is 2x.",
+}
+
+
+def setup_exercise(client):
+    enroll(client, login_as(client))
+    cid = chat(client)
+    document, chunk = uuid4(), 1
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            "INSERT INTO documents(id,kind,title,collection,status) VALUES (%s,'file','Worksheet','sub_math','ready')",
+            (document,),
+        )
+        chunk = conn.execute(
+            "INSERT INTO chunks(document_id,ordinal,text,embedding) VALUES (%s,0,%s,'[0,0,1]') RETURNING id",
+            (document, "Differentiate x squared. Answer: 2x."),
+        ).fetchone()["id"]
+    return cid, str(document), str(chunk)
+
+
+def test_uploaded_question_is_retrieved_before_generation(client, monkeypatch):
+    cid, document, chunk = setup_exercise(client)
+    calls = []
+
+    def complete(self, task, payload):
+        calls.append(task)
+        if task == "extract_questions":
+            assert payload["passages"][0]["chunk_id"] == chunk
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        raise AssertionError(f"Unexpected generation: {task}")
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    body = {"client_request_id": "first", "source_preference": "course_material"}
+    result = client.post(f"/api/chats/{cid}/tests", json=body)
+    assert result.status_code == 201, result.text
+    assert result.json()["question_text"] == "Differentiate x squared."
+    assert result.json()["source"] == {
+        "type": "course_material",
+        "material_id": document,
+        "title": "Worksheet",
+    }
+    assert "rubric" not in result.text and "answer_key" not in result.text
+    assert client.post(f"/api/chats/{cid}/tests", json=body).status_code == 200
+    assert calls == ["extract_questions"]
+
+
+def test_chat_prefers_retrieved_question(client, monkeypatch):
+    cid, document, chunk = setup_exercise(client)
+    calls = []
+
+    def complete(self, task, payload):
+        calls.append(task)
+        if task == "extract_questions":
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        assert (
+            payload["teacher_questions"][0]["question_text"]
+            == QUESTION["question_text"]
+        )
+        assert "rubric" not in payload["teacher_questions"][0]
+        return {"content": "Try this exercise.", "questions": [QUESTION]}
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    result = client.post(
+        f"/api/chats/{cid}/messages",
+        json={
+            "client_message_id": "first",
+            "content": "Give me a derivative exercise.",
+        },
+    )
+    assert result.status_code == 201, result.text
+    assert (
+        result.json()["assistant_message"]["test"]["source"]["material_id"] == document
+    )
+    assert calls == ["extract_questions", "tutor"]
+
+
+def test_invented_source_question_cannot_be_marked_teacher_authored(
+    client, monkeypatch
+):
+    cid, _, chunk = setup_exercise(client)
+    calls = []
+
+    def complete(self, task, payload):
+        calls.append(task)
+        if task == "extract_questions":
+            return {
+                "questions": [
+                    {
+                        **QUESTION,
+                        "question_text": "Invented question?",
+                        "source_chunk_id": chunk,
+                    }
+                ]
+            }
+        return QUESTION
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    url = f"/api/chats/{cid}/tests"
+    assert (
+        client.post(
+            url,
+            json={
+                "client_request_id": "strict",
+                "source_preference": "course_material",
+            },
+        ).status_code
+        == 404
+    )
+    result = client.post(url, json={"client_request_id": "auto"})
+    assert result.status_code == 201, result.text
+    assert result.json()["source"]["type"] == "ai_generated"
+    assert calls == ["extract_questions", "extract_questions", "question"]
+
+
+def test_ai_only_bypasses_extraction(client, monkeypatch):
+    cid, _, _ = setup_exercise(client)
+    calls = []
+
+    def complete(self, task, payload):
+        calls.append(task)
+        return QUESTION
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    result = client.post(
+        f"/api/chats/{cid}/tests",
+        json={"client_request_id": "ai", "source_preference": "ai_generated"},
+    )
+    assert result.status_code == 201, result.text
+    assert result.json()["source"]["type"] == "ai_generated"
+    assert calls == ["question"]
+
+
+def test_retrieved_exercise_is_not_repeated_in_same_chat(client, monkeypatch):
+    cid, _, chunk = setup_exercise(client)
+
+    def complete(self, task, payload):
+        if task == "extract_questions":
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        return QUESTION
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    url = f"/api/chats/{cid}/tests"
+    first = client.post(url, json={"client_request_id": "one"})
+    assert first.status_code == 201, first.text
+    assert first.json()["source"]["type"] == "course_material"
+    second = client.post(
+        url, json={"client_request_id": "two", "source_preference": "course_material"}
+    )
+    assert second.status_code == 404
+
+
+def test_other_subject_material_cannot_supply_questions(client, monkeypatch):
+    cid, _, chunk = setup_exercise(client)
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute("UPDATE documents SET collection='another-subject'")
+
+    def complete(self, task, payload):
+        assert task == "question"
+        assert payload["passages"] == []
+        return QUESTION
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    result = client.post(f"/api/chats/{cid}/tests", json={"client_request_id": "one"})
+    assert result.status_code == 201, result.text
+    assert result.json()["source"]["type"] == "ai_generated"
+
+
+def test_unknown_chunk_is_rejected_and_extraction_failure_is_retryable(
+    client, monkeypatch
+):
+    from backend.core.helpers import ApiError
+
+    cid, _, chunk = setup_exercise(client)
+    monkeypatch.setattr(
+        LLM,
+        "complete",
+        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": "999999"}]},
+    )
+    url = f"/api/chats/{cid}/tests"
+    body = {"client_request_id": "retry", "source_preference": "course_material"}
+    assert client.post(url, json=body).status_code == 404
+
+    def fail(*args):
+        raise ApiError(504, "llm_timeout", "Timeout")
+
+    monkeypatch.setattr(LLM, "complete", fail)
+    assert client.post(url, json=body).status_code == 504
+    monkeypatch.setattr(
+        LLM,
+        "complete",
+        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+    )
+    assert client.post(url, json=body).status_code == 201
+
+
+def test_chat_selects_teacher_id_without_generating(client, monkeypatch):
+    cid, _, chunk = setup_exercise(client)
+
+    def complete(self, task, payload):
+        if task == "extract_questions":
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        return {
+            "content": "Try this.",
+            "teacher_question_ids": [payload["teacher_questions"][0]["id"]],
+        }
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    result = client.post(
+        f"/api/chats/{cid}/messages",
+        json={"client_message_id": "one", "content": "Give me practice."},
+    )
+    assert result.status_code == 201, result.text
+    assert (
+        result.json()["assistant_message"]["test"]["source"]["type"]
+        == "course_material"
+    )
+
+
+def test_cached_question_does_not_prevent_extracting_more_exercises(
+    client, monkeypatch
+):
+    from psycopg.types.json import Jsonb
+
+    cid, document, chunk = setup_exercise(client)
+    second = {**QUESTION, "question_text": "Differentiate x cubed."}
+    public = {k: v for k, v in QUESTION.items() if k not in ("answer_key", "rubric")}
+    public["source"] = {
+        "type": "course_material",
+        "material_id": document,
+        "title": "Worksheet",
+    }
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            "UPDATE chunks SET text=text || ' Differentiate x cubed.' WHERE id=%s",
+            (int(chunk),),
+        )
+        conn.execute(
+            "INSERT INTO practice_questions VALUES ('cached',1,'sub_math','topic_derivatives',%s,NULL,'Derivative is 2x.')",
+            (Jsonb(public),),
+        )
+
+    def complete(self, task, payload):
+        if task == "extract_questions":
+            return {"questions": [{**second, "source_chunk_id": chunk}]}
+        assert len(payload["teacher_questions"]) == 2
+        return {
+            "content": "Try these two.",
+            "teacher_question_ids": [q["id"] for q in payload["teacher_questions"]],
+        }
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    result = client.post(
+        f"/api/chats/{cid}/messages",
+        json={"client_message_id": "two", "content": "Give me two exercises."},
+    )
+    assert result.status_code == 201, result.text
+    messages = client.get(f"/api/chats/{cid}/messages").json()["items"]
+    assert (
+        len(
+            [
+                m
+                for m in messages
+                if m["test"] and m["test"]["source"]["type"] == "course_material"
+            ]
+        )
+        == 2
+    )
+
+
+def test_cached_question_outside_retrieved_passage_is_not_selected(client, monkeypatch):
+    from psycopg.types.json import Jsonb
+
+    cid, document, chunk = setup_exercise(client)
+    public = {k: v for k, v in QUESTION.items() if k not in ("answer_key", "rubric")}
+    public["question_text"] = "An unrelated exercise from a different chapter."
+    public["source"] = {
+        "type": "course_material",
+        "material_id": document,
+        "title": "Worksheet",
+    }
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            "INSERT INTO practice_questions VALUES ('cached',1,'sub_math','topic_derivatives',%s,NULL,'Other rubric.')",
+            (Jsonb(public),),
+        )
+    monkeypatch.setattr(
+        LLM,
+        "complete",
+        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+    )
+    result = client.post(f"/api/chats/{cid}/tests", json={"client_request_id": "one"})
+    assert result.status_code == 201, result.text
+    assert result.json()["question_text"] == QUESTION["question_text"]
+
+
+def test_extraction_does_not_repeat_preseeded_question_under_a_new_id(
+    client, monkeypatch
+):
+    from psycopg.types.json import Jsonb
+
+    cid, document, chunk = setup_exercise(client)
+    public = {k: v for k, v in QUESTION.items() if k not in ("answer_key", "rubric")}
+    public["source"] = {
+        "type": "course_material",
+        "material_id": document,
+        "title": "Worksheet",
+    }
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            "INSERT INTO practice_questions VALUES ('seeded',1,'sub_math','topic_derivatives',%s,NULL,'Derivative is 2x.')",
+            (Jsonb(public),),
+        )
+    monkeypatch.setattr(
+        LLM,
+        "complete",
+        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+    )
+    url = f"/api/chats/{cid}/tests"
+    first = client.post(
+        url, json={"client_request_id": "one", "source_preference": "course_material"}
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["question_id"] == "seeded"
+    second = client.post(
+        url, json={"client_request_id": "two", "source_preference": "course_material"}
+    )
+    assert second.status_code == 404

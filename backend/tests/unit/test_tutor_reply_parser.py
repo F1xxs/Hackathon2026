@@ -17,7 +17,7 @@ def test_structured_question_is_preserved(wrapper):
     '## Example\n\n```python\nprint("hello")\n```',
 ])
 def test_plain_answers_preserve_markdown(answer):
-    assert TutorReplyParser().parse(answer) == {'content': answer, 'question': None}
+    assert TutorReplyParser().parse(answer) == {'content': answer, 'questions': []}
 
 
 @pytest.mark.parametrize('answer', [

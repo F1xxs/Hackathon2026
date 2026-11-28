@@ -170,11 +170,11 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
         answer = "## Project overview\n\nSee `README.md`.\n\n```python\nprint('example')\n```"
         self.completion.complete.side_effect = [self.tool_message(), {"role": "assistant", "content": answer}]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result, {"content": answer, "question": None})
+        self.assertEqual(result, {"content": answer, "questions": []})
         self.session.call_tool.assert_awaited_once()
 
     async def test_plain_acknowledgment_does_not_need_json_or_file_reads(self) -> None:
         self.completion.complete.return_value = {"role": "assistant", "content": "ok"}
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result, {"content": "ok", "question": None})
+        self.assertEqual(result, {"content": "ok", "questions": []})
         self.session.call_tool.assert_not_awaited()

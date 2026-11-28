@@ -31,8 +31,9 @@ class GeneratedQuestion(BaseModel):
 
 
 class TutorReply(BaseModel):
+    teacher_question_ids: list[str] = Field(default_factory=list, max_length=10)
     content: str = Field(min_length=1, max_length=20000)
-    question: GeneratedQuestion | None = None
+    questions: list[GeneratedQuestion] = Field(default_factory=list, max_length=10)
 
 
 class Grade(BaseModel):

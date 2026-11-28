@@ -332,7 +332,7 @@ Response: `201 Created`. The response is the public question object:
 - Save the presentation and an assistant message containing it atomically. For the MVP, `presented_at` means the question became available in the saved chat, not proof that the student viewed it.
 - Never include the correct option, answer key, or grading rubric in the public question object.
 - Deduplicate `client_request_id` within the chat: replay returns `200`, changed payload returns `409`. A failure must not leave duplicate presentations on retry. Apply the same per-chat generation lock as message generation.
-- Material question ingestion is outside this contract. Only stored, usable questions from the subject's materials may be selected; generated questions and their grading criteria must be stored before presentation.
+- Automatic practice first retrieves relevant passages from the subject’s ready teacher materials and extracts complete exercises. Question and option text must match retrieved source text; source IDs are verified server-side. Previously presented exercises are excluded in the same chat. Both chat practice and explicit test requests prefer these stored teacher questions, falling back to generation when no suitable question is retrieved. `course_material` remains strict (404 when unavailable); `ai_generated` bypasses extraction. Retrieval is bounded, not an exhaustive worksheet scan. Grading criteria may be model-derived when the teacher supplied no key. Provider failures remain retryable errors rather than silently triggering generation.
 
 ### Submit a test answer
 

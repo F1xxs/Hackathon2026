@@ -33,6 +33,7 @@ from backend.schemas.tutor import (
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
+from backend.services.practice_questions import save_question, teacher_questions, chat_questions
 from backend.schemas.llm import GeneratedQuestion, Grade, TutorReply
 
 logger = logging.getLogger(__name__)
@@ -125,7 +126,7 @@ def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> N
         raise ApiError(404, "not_found", "Topic not found.")
 
 
-def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) -> dict:
+def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, query_override: str | None = None) -> dict:
     messages = conn.execute(
         "SELECT role,content FROM chat_messages WHERE chat_id=%s ORDER BY created_at DESC,id DESC LIMIT 30",
         (chat["id"],),
@@ -136,6 +137,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
     ).fetchone()
     assert subject is not None
     material = []
+    passages = []
     query = next(
         (message["content"] for message in messages if message["role"] == "user"),
         chat["title"],
@@ -149,7 +151,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
         try:
             bundle = knowledge.retrieve_context(
                 SearchRequest(
-                    query=query[:4000],
+                    query=(query_override or query)[:4000],
                     collection=subject["collection"],
                     limit=8,
                     max_context_chars=12000,
@@ -158,6 +160,12 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
                 connection=conn,
             )
             material = [bundle.context] if bundle.context else []
+            remaining_passage_chars = 12000
+            for hit in bundle.sources:
+                text = hit.chunk.text[:remaining_passage_chars]
+                remaining_passage_chars -= len(text)
+                if text:
+                    passages.append({"chunk_id": str(hit.chunk.id), "document_id": str(hit.chunk.document_id), "title": hit.title, "text": text})
         except EmbeddingError:
             raise ApiError(
                 502,
@@ -181,30 +189,9 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
         "subject_name": subject["name"],
         "conversation": list(reversed(history)),
         "materials": material,
+        "passages": passages,
         "topics": topics,
     }
-
-
-def save_question(
-    conn: Connection[DictRow], subject_id: str, question: GeneratedQuestion
-) -> dict:
-    topic_exists(conn, subject_id, question.topic_id)
-    public = question.model_dump(exclude={"answer_key", "rubric"})
-    public["source"] = {"type": "ai_generated", "material_id": None, "title": None}
-    row = conn.execute(
-        """INSERT INTO practice_questions(id,version,subject_id,topic_id,public,answer_key,rubric)
-        VALUES (%s,1,%s,%s,%s,%s,%s) RETURNING *""",
-        (
-            uid("question"),
-            subject_id,
-            question.topic_id,
-            Jsonb(public),
-            question.answer_key,
-            question.rubric,
-        ),
-    ).fetchone()
-    assert row is not None
-    return row
 
 
 def present(
@@ -482,6 +469,8 @@ def send_message(
             conn.commit()
             try:
                 payload = context(conn, chat, request.app.state.knowledge)
+                candidates = teacher_questions(conn, chat, payload, request.app.state.llm)
+                payload["teacher_questions"] = [{"id": q["id"], **q["public"]} for q in candidates]
                 if chat["connection_id"]:
                     payload["project_events"] = request.app.state.project_context.update(conn, chat, user["id"])
                     conn.commit()
@@ -493,17 +482,22 @@ def send_message(
                     result = request.app.state.llm.complete("tutor", payload)
                 generated = TutorReply.model_validate(result)
                 request.app.state.project_context.update(conn, chat, user["id"])
-                test = None
-                if generated.question:
-                    question = save_question(
-                        conn, chat["subject_id"], generated.question
-                    )
-                    test = present(conn, chat, question, {}, None)
+                tests = []
+                for question in chat_questions(conn, chat, generated, candidates):
+                    tests.append(present(conn, chat, question, {}, None))
+                primary_test = tests[0] if tests else None
                 reply = conn.execute(
                     "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,%s,'completed') RETURNING *",
-                    (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(test)),
+                    (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(primary_test)),
                 ).fetchone()
                 assert reply is not None
+                # Extra questions beyond the first each get their own message, so
+                # the student answers them one at a time and is reacted to after each.
+                for extra_test in tests[1:]:
+                    conn.execute(
+                        "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed')",
+                        (uid("msg"), chat_id, extra_test["question_text"], Jsonb(extra_test)),
+                    )
                 conn.execute(
                     "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s",
                     (chat_id,),
@@ -586,23 +580,14 @@ def new_test(
                 (chat_id,),
             ).fetchone()
             selected_topic = latest["topic_id"] if latest else None
+        topic_name = next((row["name"] for row in conn.execute(
+            "SELECT name FROM topics WHERE id=%s", (selected_topic,)
+        ).fetchall()), None)
+        payload = context(conn, chat, request.app.state.knowledge, topic_name)
         question: dict | None = None
         if body.source_preference != "ai_generated":
-            question = conn.execute(
-                """SELECT q.* FROM practice_questions q
-                JOIN subjects s ON s.id=q.subject_id
-                JOIN documents d ON d.id::text=q.public->'source'->>'material_id'
-                    AND d.collection=s.collection AND d.status='ready'
-                WHERE q.subject_id=%s AND q.public->'source'->>'type'='course_material'
-                    AND (%s::text IS NULL OR q.topic_id=%s)
-                    AND q.rubric<>''
-                    AND ((q.public->>'answer_type'='free_text' AND q.public->'options'='[]'::jsonb)
-                        OR (q.public->>'answer_type'='single_choice' AND EXISTS (
-                            SELECT 1 FROM jsonb_array_elements(q.public->'options') option
-                            WHERE option->>'id'=q.answer_key)))
-                ORDER BY q.id,q.version DESC LIMIT 1""",
-                (chat["subject_id"], selected_topic, selected_topic),
-            ).fetchone()
+            candidates = teacher_questions(conn, chat, payload, request.app.state.llm, selected_topic)
+            question = candidates[0] if candidates else None
         if not question and body.source_preference == "course_material":
             raise ApiError(
                 404,
@@ -610,7 +595,6 @@ def new_test(
                 "No suitable material question is available.",
             )
         if not question:
-            payload = context(conn, chat, request.app.state.knowledge)
             # A first practice request may precede asynchronous topic discovery.
             if not payload["topics"]:
                 conn.execute(

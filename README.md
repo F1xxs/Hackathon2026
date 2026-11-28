@@ -68,7 +68,9 @@ are separate from browser sessions. The knowledge API uses separate admin/read
 service keys; never expose those keys in the frontend.
 
 The tutor uses enrolled subjects, saved conversation history, and relevant teacher
-materials. It chooses when to inspect an attached project. Raw tool results are not
+materials. Practice first looks for complete exercises in retrieved teacher passages,
+preserves their source, and avoids repeating an exercise in the same chat. It generates
+new questions when no suitable exercise is retrieved; material-only requests stay strict. It chooses when to inspect an attached project. Raw tool results are not
 saved in chat history, but saved answers may quote code. Relevant file contents are
 sent to the configured LLM provider. Model calls, tool calls, time, and context are
 bounded. There is no token-spending or monetary budget enforcement.

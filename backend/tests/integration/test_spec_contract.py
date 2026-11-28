@@ -90,6 +90,11 @@ def test_tutor_retrieves_only_subject_material_and_preserves_prompt(
         worker.process(document)
 
     def complete(self, task, payload):
+        if task == "extract_questions":
+            passages = "\n".join(p["text"] for p in payload["passages"])
+            assert "SUBJECT_MATERIAL" in passages
+            assert "PRIVATE_OTHER_SUBJECT" not in passages
+            return {"questions": []}
         assert task == "tutor"
         material = "\n".join(payload["materials"])
         assert "SUBJECT_MATERIAL" in material
@@ -127,7 +132,7 @@ def test_automatic_question_is_saved_atomically_and_keys_stay_private(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"content": "Try this question.", "question": question},
+        lambda *args: {"content": "Try this question.", "questions": [question]},
     )
     result = client.post(
         f"/api/chats/{cid}/messages",
