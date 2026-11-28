@@ -6,11 +6,11 @@
 
 :root {
   /* Light palette: edit these five values to change the light theme. */
-  --color-background: #ffffff;
-  --color-surface: #f5f7f5;
-  --color-text: #243b36;
-  --color-border: #d5dfd8;
-  --color-accent: #17685c;
+  --color-background: #fbf9fc;
+  --color-surface: #f2edf5;
+  --color-text: #2d2433;
+  --color-border: #d9cfdf;
+  --color-accent: #765584;
   --color-error: #a52c36;
 
   /* Supporting shades are derived from the five theme colors. */
@@ -18,6 +18,7 @@
   --color-accent-hover: color-mix(in srgb, var(--color-accent) 85%, var(--color-text));
   --color-mint: color-mix(in srgb, var(--color-accent) 10%, var(--color-background));
   --color-user-message: var(--color-mint);
+  --color-subject-card: color-mix(in srgb, var(--color-background) 96%, var(--color-text));
   --color-on-accent: var(--color-background);
   --color-shadow: color-mix(in srgb, var(--color-text) 8%, transparent);
   --color-backdrop: color-mix(in srgb, var(--color-text) 40%, transparent);
@@ -31,13 +32,14 @@
 }
 
 :root[data-theme='dark'] {
-  /* Dark palette: the same five roles as in the light theme. */
-  --color-background: #15211e;
-  --color-surface: #1d2e28;
-  --color-text: #e4eee8;
-  --color-border: #435c50;
-  --color-accent: #8ad4b9;
+  /* Muted purple palette: near-black base with a soft lavender accent. */
+  --color-background: #19121f;
+  --color-surface: #261c2e;
+  --color-text: #eee7f2;
+  --color-border: #55445f;
+  --color-accent: #b99acb;
   --color-error: #ffb0b8;
+  --color-subject-card: color-mix(in srgb, var(--color-background) 80%, black);
   color-scheme: dark;
 }
 
