@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
     llm_timeout_seconds: float = Field(default=45, ge=1, le=120)
+    create_test_teacher: bool = False
+    test_teacher_email: str = "teacher@test.local"
+    test_teacher_password: str = "TeacherPass123!"
 
     @model_validator(mode="after")
     def validate_configuration(self) -> "Settings":

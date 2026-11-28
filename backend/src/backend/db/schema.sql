@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS subjects (
     id text PRIMARY KEY, name text NOT NULL, teacher_id text NOT NULL REFERENCES app_users(id),
     collection text NOT NULL UNIQUE
 );
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
+CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
 CREATE TABLE IF NOT EXISTS memberships (
     subject_id text REFERENCES subjects(id) ON DELETE CASCADE,
     user_id text REFERENCES app_users(id) ON DELETE CASCADE, PRIMARY KEY(subject_id,user_id)
