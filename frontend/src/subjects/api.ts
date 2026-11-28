@@ -73,9 +73,8 @@ export type LinkPreview =
   | { status: 'success'; title: string; content: string }
   | { status: 'failed' | 'unavailable'; message: string }
 
-/** Future scraper contract: preview text without saving a subject or source.
+/** Preview text without saving a subject or source.
  * POST /api/materials/link-preview { url } -> LinkPreview.
- * Until that endpoint exists, report unavailable; never fabricate scraped data.
  */
 export async function previewLink(url: string, csrfToken: string, signal?: AbortSignal): Promise<LinkPreview> {
   try {

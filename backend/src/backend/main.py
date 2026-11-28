@@ -14,6 +14,7 @@ from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
 from backend.api.materials import router as materials_router
+from backend.api.materials import preview_router as material_preview_router
 from backend.api.subjects import router as subjects_router
 from backend.core.config import Settings
 from backend.core.helpers import ApiError, uid
@@ -249,6 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(conversations_router)
     app.include_router(analytics_router)
     app.include_router(materials_router)
+    app.include_router(material_preview_router)
     app.include_router(device_router)
     app.include_router(create_router(registry))
     app.mount("/api/remote-connect/mcp", gateway)

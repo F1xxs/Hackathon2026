@@ -101,8 +101,10 @@ Retain both lockfiles. Run `make -C backend help` for Python commands.
 
 Registration creates a student. Teachers create/edit subjects, upload sources,
 and share join codes;
-students enter a code to enroll. A newly created subject displays its code once. Website-source preview/import
-in the editor currently reports unavailable; its backend preview endpoint is deferred.
+students enter a code to enroll. A newly created subject displays its code once.
+Teachers can extract HTML/text website sources in the editor, review the preview,
+and submit the extracted text as a study source. Fetches reject private network
+addresses, redirects, and oversized pages; pages requiring JavaScript are unsupported.
 For demo accounts and an enrolled subject, set `SEED_TEACHER_PASSWORD` and
 `SEED_STUDENT_PASSWORD` in your environment, then run from `backend/`:
 
