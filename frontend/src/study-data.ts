@@ -2,9 +2,10 @@ export type Subject = {
   id: string
   title: string
   description: string
-  icon: 'leaf' | 'calculator' | 'globe'
+  icon: 'leaf' | 'calculator' | 'globe' | 'book'
   materialCount: number
   materials: string[]
+  joinCode?: string
 }
 
 // Preview data. Replace this catalog when a student-facing subject API is available.

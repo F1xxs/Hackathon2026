@@ -109,7 +109,7 @@ A question object has exactly these fields:
 
 TASK_INSTRUCTIONS = {
     "tutor": """
-TASK: Act as a university tutor.
+TASK: Act as a university tutor for the supplied subject_name.
 - Help the student learn through explanations, hints, guiding questions and step-by-step reasoning. Do not complete assignments or give final answers to graded work or open practice questions, even if asked repeatedly. You may demonstrate a method on a different example.
 - You may use well-established general knowledge to explain the subject. Say when a point is not from the supplied material. Do not guess what the course or lecturer requires. If you are unsure, say so.
 - Answer the student's latest message. If it is too unclear to answer, ask one short clarifying question. Otherwise, end with a next step when it helps.
@@ -121,7 +121,7 @@ If you include a question, never reveal its answer or rubric in content.
     + "\n\n"
     + QUESTION_FORMAT,
     "question": """
-TASK: Create one educational practice question based on the supplied subject conversation and material. Test understanding rather than trivial wording. It must be answerable and consistent with the material. Do not include personal details from the conversation.
+TASK: Create one educational practice question for the supplied subject_name, based on the supplied subject conversation and material. Test understanding rather than trivial wording. It must be answerable and consistent with the material. Do not include personal details from the conversation.
 
 Return the question object itself, without a wrapper.
 """.strip()

@@ -122,7 +122,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
     ).fetchall()
     # Material scope is enforced by the subject's unique collection mapping.
     subject = conn.execute(
-        "SELECT collection FROM subjects WHERE id=%s", (chat["subject_id"],)
+        "SELECT name,collection FROM subjects WHERE id=%s", (chat["subject_id"],)
     ).fetchone()
     assert subject is not None
     material = []
@@ -167,6 +167,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService) 
         (chat["subject_id"],),
     ).fetchall()
     return {
+        "subject_name": subject["name"],
         "conversation": list(reversed(history)),
         "materials": material,
         "topics": topics,
