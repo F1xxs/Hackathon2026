@@ -1,0 +1,103 @@
+- generic [ref=e12]:
+  - banner [ref=e13]:
+    - link "Course library" [ref=e14] [cursor=pointer]:
+      - /url: /
+    - generic [ref=e15]: Dr. Taylor
+    - button "Sign out" [ref=e16] [cursor=pointer]
+  - generic [ref=e17]:
+    - complementary "Subjects and sections" [ref=e18]:
+      - generic [ref=e19]:
+        - text: Subject
+        - combobox "Subject" [ref=e20]:
+          - option "Choose a subject"
+          - option "Applied mathematics" [selected]
+      - generic [ref=e26]:
+        - heading "Sections" [level=2] [ref=e27]
+        - button "Add" [ref=e28] [cursor=pointer]
+      - button "Unassigned" [ref=e29] [cursor=pointer]
+      - generic [ref=e74]:
+        - 'button "Lecture: Foundations" [ref=e75] [cursor=pointer]'
+        - button "Edit Foundations" [ref=e76] [cursor=pointer]: Edit
+    - main [ref=e21]:
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - heading "Applied mathematics" [level=1] [ref=e30]
+          - paragraph [ref=e25]: "Lecture: Foundations"
+        - generic [ref=e31]: 2 materials
+      - generic [ref=e32]:
+        - heading "Add course material" [level=2] [ref=e33]
+        - paragraph [ref=e34]: Images, presentations, PDFs and text. Large selections are split into batches automatically.
+        - generic [ref=e35] [cursor=pointer]:
+          - text: Choose files
+          - button "Choose files to upload" [ref=e36]
+        - generic [ref=e37]:
+          - generic [ref=e38]:
+            - text: Link URL
+            - textbox "Link URL" [ref=e39]:
+              - /placeholder: https://…
+          - generic [ref=e40]:
+            - text: Title
+            - textbox "Title" [ref=e41]
+          - generic [ref=e42]:
+            - text: Description
+            - textbox "Description" [ref=e43]:
+              - /placeholder: What students can find here
+          - button "Save link" [ref=e44] [cursor=pointer]
+        - paragraph [ref=e45]: Links save the URL and your description. Website contents are not fetched.
+      - generic [ref=e46]:
+        - generic [ref=e47]:
+          - text: Search this section
+          - searchbox "Search this section" [ref=e48]
+        - button "Search" [ref=e49] [cursor=pointer]
+      - generic [ref=e50]:
+        - heading "Materials" [level=2] [ref=e51]
+        - table [ref=e53]:
+          - rowgroup [ref=e54]:
+            - row [ref=e55]:
+              - columnheader "Name" [ref=e56]
+              - columnheader "Status" [ref=e57]
+              - columnheader "Section" [ref=e58]
+              - columnheader "Actions" [ref=e59]
+          - rowgroup [ref=e77]:
+            - row [ref=e102]:
+              - cell [ref=e79]:
+                - strong [ref=e80]: browser-diagram.png
+              - cell "ready" [ref=e103]
+              - 'cell "Lecture: Foundations" [ref=e83]':
+                - combobox "Move browser-diagram.png to section" [ref=e84]:
+                  - option "Unassigned"
+                  - 'option "Lecture: Foundations" [selected]'
+              - cell [ref=e85]:
+                - generic [ref=e86]:
+                  - link "Download" [ref=e87] [cursor=pointer]:
+                    - /url: /api/subjects/browser-course/materials/89fc5028-30e0-4317-88c0-15da3ebe6978/download
+                  - button "Inspect" [ref=e88] [cursor=pointer]
+                  - button "Delete" [ref=e89] [cursor=pointer]
+            - row [ref=e104]:
+              - cell [ref=e91]:
+                - strong [ref=e92]: browser-notes.txt
+              - cell "ready" [ref=e105]
+              - 'cell "Lecture: Foundations" [ref=e95]':
+                - combobox "Move browser-notes.txt to section" [ref=e96]:
+                  - option "Unassigned"
+                  - 'option "Lecture: Foundations" [selected]'
+              - cell [ref=e97]:
+                - generic [ref=e98]:
+                  - link "Download" [ref=e99] [cursor=pointer]:
+                    - /url: /api/subjects/browser-course/materials/d6256690-49dd-4122-ab4d-5b3169409ea8/download
+                  - button "Inspect" [ref=e100] [cursor=pointer]
+                  - button "Delete" [ref=e101] [cursor=pointer]
+  - dialog "Material analysis" [ref=e106]:
+    - generic [ref=e107]:
+      - heading "browser-diagram.png" [level=2] [ref=e108]
+      - button "Close" [active] [ref=e109] [cursor=pointer]
+    - article [ref=e110]:
+      - 'heading "image 1: ready" [level=3] [ref=e111]'
+      - img "Rendered image 1" [ref=e112]
+      - heading "Source text" [level=4] [ref=e113]
+      - paragraph [ref=e114]: No native text.
+      - heading "Image transcription" [level=4] [ref=e115]
+      - paragraph [ref=e116]: A sample handwritten formula x squared.
+      - heading "AI visual description" [level=4] [ref=e117]
+      - paragraph [ref=e118]: A generated red diagram.
+      - paragraph [ref=e119]: "Uncertainty: Small labels are unreadable."

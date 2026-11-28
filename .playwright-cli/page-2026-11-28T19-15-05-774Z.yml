@@ -1,0 +1,78 @@
+- generic [ref=e12]:
+  - banner [ref=e13]:
+    - link "Course library" [ref=e14] [cursor=pointer]:
+      - /url: /
+    - generic [ref=e15]: Dr. Taylor
+    - button "Sign out" [ref=e16] [cursor=pointer]
+  - generic [ref=e17]:
+    - complementary "Subjects and sections" [ref=e18]:
+      - generic [ref=e19]:
+        - text: Subject
+        - combobox "Subject" [ref=e20]:
+          - option "Choose a subject"
+          - option "Applied mathematics" [selected]
+      - generic [ref=e26]:
+        - heading "Sections" [level=2] [ref=e27]
+        - button "Add" [ref=e28] [cursor=pointer]
+      - button "Unassigned" [ref=e29] [cursor=pointer]
+    - main [ref=e21]:
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - heading "Applied mathematics" [level=1] [ref=e30]
+          - paragraph [ref=e25]: Unassigned materials
+        - generic [ref=e31]: 0 materials
+      - generic [ref=e32]:
+        - heading "Add course material" [level=2] [ref=e33]
+        - paragraph [ref=e34]: Images, presentations, PDFs and text. Large selections are split into batches automatically.
+        - generic [ref=e35] [cursor=pointer]:
+          - text: Choose files
+          - button "Choose files to upload" [ref=e36]
+        - generic [ref=e37]:
+          - generic [ref=e38]:
+            - text: Link URL
+            - textbox "Link URL" [ref=e39]:
+              - /placeholder: https://…
+          - generic [ref=e40]:
+            - text: Title
+            - textbox "Title" [ref=e41]
+          - generic [ref=e42]:
+            - text: Description
+            - textbox "Description" [ref=e43]:
+              - /placeholder: What students can find here
+          - button "Save link" [ref=e44] [cursor=pointer]
+        - paragraph [ref=e45]: Links save the URL and your description. Website contents are not fetched.
+      - generic [ref=e46]:
+        - generic [ref=e47]:
+          - text: Search this section
+          - searchbox "Search this section" [ref=e48]
+        - button "Search" [ref=e49] [cursor=pointer]
+      - generic [ref=e50]:
+        - heading "Materials" [level=2] [ref=e51]
+        - table [ref=e53]:
+          - rowgroup [ref=e54]:
+            - row [ref=e55]:
+              - columnheader "Name" [ref=e56]
+              - columnheader "Status" [ref=e57]
+              - columnheader "Section" [ref=e58]
+              - columnheader "Actions" [ref=e59]
+          - rowgroup
+        - paragraph [ref=e60]: No materials here. Choose files or save a link above.
+  - dialog "Edit section" [ref=e61]:
+    - heading "Create section" [level=2] [ref=e62]
+    - generic [ref=e63]:
+      - generic [ref=e64]:
+        - text: Type
+        - combobox "Type" [active] [ref=e65]:
+          - option "Lecture" [selected]
+          - option "Week"
+          - option "Part"
+      - generic [ref=e66]:
+        - text: Number (optional)
+        - spinbutton "Number (optional)" [ref=e67]
+      - generic [ref=e68]:
+        - text: Title
+        - textbox "Title" [ref=e69]
+      - generic [ref=e70]:
+        - button "Save section" [ref=e71] [cursor=pointer]
+        - button "Cancel" [ref=e72] [cursor=pointer]
+      - paragraph [ref=e73]: Deleting a section moves its materials to Unassigned.
