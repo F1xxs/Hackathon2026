@@ -20,7 +20,12 @@ from backend.schemas.tutor import (
     Page,
     RegisteredUser,
     Subject,
+    SubjectWithCode,
 )
+
+# Excludes 0/O/1/I/L to avoid codes that are ambiguous to read aloud or copy by hand.
+JOIN_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+JOIN_CODE_LENGTH = 6
 
 router = APIRouter(
     prefix="/api",
@@ -53,6 +58,19 @@ class Register(Login):
     display_name: str = Field(min_length=1, max_length=100)
 
 
+class CreateSubject(Input):
+    name: str = Field(min_length=1, max_length=150)
+
+
+class JoinSubject(Input):
+    code: str = Field(min_length=1, max_length=20)
+
+    @field_validator("code")
+    @classmethod
+    def normalize_code(cls, value: str) -> str:
+        return value.strip().upper()
+
+
 def password_hash(password: str, salt: str | None = None) -> str:
     salt = salt or secrets.token_hex(16)
     digest = hashlib.scrypt(
@@ -70,6 +88,10 @@ DUMMY_HASH = password_hash("unused-password")
 
 def public_user(user: dict) -> dict:
     return {key: user[key] for key in ("id", "email", "display_name", "role")}
+
+
+def generate_join_code() -> str:
+    return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
 
 
 def check_origin(request: Request) -> None:
@@ -230,3 +252,53 @@ def subjects(
             (user["role"], user["id"], user["role"], user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "subjects:" + user["id"])
+
+
+@router.post("/subjects", status_code=201, response_model=SubjectWithCode)
+def create_subject(body: CreateSubject, request: Request, user: CurrentUser) -> dict:
+    """Teacher-only. The returned join_code is shown once here; share it with
+    students so they can self-enroll via POST /subjects/join."""
+    require_role(user, "teacher")
+    subject_id = uid("subject")
+    with database(request).connection() as conn:
+        for _ in range(5):
+            code = generate_join_code()
+            row = conn.execute(
+                """INSERT INTO subjects(id,name,teacher_id,collection,join_code)
+                VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT (join_code) DO NOTHING RETURNING *""",
+                (subject_id, body.name, user["id"], subject_id, code),
+            ).fetchone()
+            if row:
+                break
+        else:
+            raise ApiError(
+                500,
+                "join_code_exhausted",
+                "Could not generate a unique join code. Retry the request.",
+            )
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "teacher": {"id": user["id"], "display_name": user["display_name"]},
+        "join_code": row["join_code"],
+    }
+
+
+@router.post("/subjects/join", status_code=201, response_model=Subject)
+def join_subject(body: JoinSubject, request: Request, user: CurrentUser) -> dict:
+    """Student-only. Enrolling twice with the same code is a harmless no-op."""
+    require_role(user, "student")
+    with database(request).connection() as conn:
+        row = conn.execute(
+            """SELECT s.id,s.name,json_build_object('id',u.id,'display_name',u.display_name) AS teacher
+            FROM subjects s JOIN app_users u ON u.id=s.teacher_id WHERE s.join_code=%s""",
+            (body.code,),
+        ).fetchone()
+        if not row:
+            raise ApiError(404, "not_found", "Invalid join code.")
+        conn.execute(
+            "INSERT INTO memberships VALUES (%s,%s) ON CONFLICT DO NOTHING",
+            (row["id"], user["id"]),
+        )
+    return row

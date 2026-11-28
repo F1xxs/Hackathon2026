@@ -49,6 +49,10 @@ class Subject(BaseModel):
     teacher: Teacher
 
 
+class SubjectWithCode(Subject):
+    join_code: str
+
+
 class Page[T](BaseModel):
     items: list[T]
     next_cursor: str | None

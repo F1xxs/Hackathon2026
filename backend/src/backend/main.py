@@ -9,12 +9,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
-from backend.api.accounts import router as accounts_router
+from backend.api.accounts import password_hash, router as accounts_router
 from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
+from backend.api.materials import router as materials_router
 from backend.core.config import Settings
-from backend.core.helpers import ApiError
+from backend.core.helpers import ApiError, uid
+from backend.core.request_logging import (
+    configure_request_logging,
+    middleware_note,
+    pretty_logging_middleware,
+)
 from backend.core.security import authorize
 from backend.db.database import Database
 from backend.remote_connect.gateway import MCPGateway
@@ -27,8 +33,25 @@ from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
 
+def ensure_test_teacher(database: Database, settings: Settings) -> None:
+    """Dev/test convenience: guarantee one teacher account exists on startup.
+    Idempotent — reruns update the password rather than creating duplicates."""
+    with database.connection() as conn:
+        conn.execute(
+            """INSERT INTO app_users VALUES (%s,%s,%s,%s,'teacher')
+            ON CONFLICT(email) DO UPDATE SET password_hash=EXCLUDED.password_hash""",
+            (
+                uid("user"),
+                settings.test_teacher_email,
+                password_hash(settings.test_teacher_password),
+                "Test Teacher",
+            ),
+        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure_request_logging()
     registry = ConnectionRegistry()
     gateway = MCPGateway(registry)
 
@@ -37,6 +60,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.storage_dir.mkdir(parents=True, exist_ok=True)
         database = Database(settings)
         await run_in_threadpool(database.open)
+        if settings.create_test_teacher:
+            await run_in_threadpool(ensure_test_teacher, database, settings)
         embeddings = Embeddings(settings)
         worker = IndexWorker(database, embeddings, settings)
         app.state.knowledge = KnowledgeService(database, embeddings, settings)
@@ -127,6 +152,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = await call_next(request)
         if request.url.path.startswith(("/api/auth", "/api/subjects", "/api/chats")):
             response.headers["Cache-Control"] = "no-store"
+            middleware_note(request, "private_responses", "set Cache-Control: no-store")
+        else:
+            middleware_note(request, "private_responses", "pass-through (path not private)")
         return response
 
     @app.middleware("http")
@@ -134,19 +162,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         if request.url.path.startswith("/api/knowledge"):
+            is_admin_route = request.url.path.rstrip("/") == "/api/knowledge/files"
             try:
                 authorize(
                     request.headers.get("authorization"),
                     settings,
-                    admin=request.url.path.rstrip("/") == "/api/knowledge/files",
+                    admin=is_admin_route,
+                )
+                middleware_note(
+                    request,
+                    "authenticate_before_upload_parsing",
+                    f"authorized (admin_required={is_admin_route})",
                 )
             except HTTPException as exc:
+                middleware_note(
+                    request,
+                    "authenticate_before_upload_parsing",
+                    f"rejected: {exc.status_code} {exc.detail}",
+                )
                 return JSONResponse(
                     {"detail": exc.detail},
                     status_code=exc.status_code,
                     headers=exc.headers,
                 )
+        else:
+            middleware_note(
+                request,
+                "authenticate_before_upload_parsing",
+                "pass-through (not /api/knowledge)",
+            )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def request_logging(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        return await pretty_logging_middleware(request, call_next)
 
     @app.exception_handler(EmbeddingError)
     async def embedding_error(request: Request, exc: EmbeddingError) -> JSONResponse:
@@ -167,6 +218,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_router)
     app.include_router(conversations_router)
     app.include_router(analytics_router)
+    app.include_router(materials_router)
     app.include_router(create_router(registry))
     app.mount("/api/remote-connect/mcp", gateway)
     return app
