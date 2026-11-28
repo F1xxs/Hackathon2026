@@ -13,6 +13,7 @@ from psycopg.rows import DictRow
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from backend.core.helpers import ApiError, database, now, paginate, uid
+from backend.core.sessions import session_user
 from backend.schemas.tutor import (
     AuthenticatedUser,
     ErrorResponse,
@@ -98,13 +99,7 @@ session_cookie = APIKeyCookie(name="session", auto_error=False)
 def current_user(
     request: Request, token: Annotated[str | None, Security(session_cookie)]
 ) -> dict:
-    token = token or ""
-    with database(request).connection() as conn:
-        row = conn.execute(
-            """SELECT u.*, s.csrf_token,s.expires_at,s.token_hash FROM app_sessions s
-            JOIN app_users u ON u.id=s.user_id WHERE token_hash=%s AND expires_at>now()""",
-            (hashlib.sha256(token.encode()).hexdigest(),),
-        ).fetchone()
+    row = session_user(request, token or "")
     if not row:
         raise ApiError(401, "unauthenticated", "Login is required.")
     if request.method not in ("GET", "HEAD", "OPTIONS"):

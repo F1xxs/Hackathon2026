@@ -9,7 +9,8 @@ file ingestion/downloads, saved links, and semantic agent retrieval.
 ## Architecture
 
 - `frontend/`: Vite, React, and TypeScript application.
-- `backend/`: Python API, starting at `backend/src/backend/main.py` (`backend.main:app`).
+- `backend/`: one Python project containing the API (`backend.main:app`) and local
+  connection CLI (`backend/src/cli/`), which exposes a read-only MCP filesystem.
 - During development, Vite proxies `/api` to FastAPI. Production hosting must
   route `/api` separately; the frontend build is written to `frontend/dist/`.
 
@@ -51,6 +52,8 @@ backend/
     services/     # File extraction, retrieval, embeddings, and LLM integration
     workers/      # Indexing and tutor analysis jobs
     cli/          # Trusted provisioning commands
+    remote_connect/ # Authenticated WebSocket and MCP bridge
+  src/cli/        # Read-only local filesystem CLI
   tests/
     unit/         # Extraction and embedding validation
     integration/  # PostgreSQL-backed API and contract tests
@@ -210,12 +213,37 @@ and run each service in its own terminal:
 
 | Directory | Setup | Start |
 | --- | --- | --- |
-| `backend/` | `uv sync` | `uv run uvicorn backend.main:app --reload` |
+| `backend/` | `make sync` | `make run` |
 | `frontend/` | `npm ci` | `npm run dev` |
 
 Use npm for frontend dependencies and uv for backend dependencies (`uv add` from
 `backend/`). Retain `package-lock.json` and `uv.lock`. Repository-local agent skills
 live in `.agents/skills/`.
+
+Run `make -C backend help` for Python development commands. Ruff and ty are included
+as development dependencies; `make -C backend fix` applies lint fixes and formatting.
+
+### Remote codebase connection
+
+With the backend and database running, log in through `/api/auth/login` and use
+its `session` cookie value as `REMOTE_CONNECT_TOKEN`. From the repository root:
+
+```sh
+export REMOTE_CONNECT_TOKEN='<your-session-token>'
+make -C backend connect DIR=/absolute/path/to/project
+```
+
+The CLI prints an MCP URL. Configure the AI's MCP client to use it with
+`Authorization: Bearer <your-session-token>` for the same user. Remote-connect
+validates the existing account sessions; expired or logged-out sessions are rejected.
+Mock tokens and knowledge-service API keys are not accepted. The backend relays MCP
+requests over the CLI's outbound WebSocket; no local listening port is needed.
+Chat integration is separate.
+
+All files inside the selected directory are in scope. Access is read-only, symlinks
+are blocked, and reads/searches are bounded. The CLI currently supports macOS and
+Linux. Connections live in memory in one backend worker; rerun the CLI after a
+disconnect or backend restart. File watching and change notifications are deferred.
 
 ### Configuration
 
@@ -249,9 +277,8 @@ Compose overrides the database hostname and storage path for container use.
 ### Validation and code quality
 
 - From `frontend/`, run `npm run lint && npm run build`.
-- From `backend/`, run `uv run ruff check .`, `uv run ruff format --check .`, and
-  `uv run pytest`. Include database tests with
-  `TEST_DATABASE_URL=postgresql://knowledge:knowledge@localhost:5432/knowledge uv run pytest`.
+- From `backend/`, run `make check` and `make test`. Include database tests with
+  `TEST_DATABASE_URL=postgresql://knowledge:knowledge@localhost:5432/knowledge make test`.
   Without that variable, database tests are skipped. Integration tests use real
   PostgreSQL/pgvector in isolated generated schemas which are removed afterward;
   the test role needs schema creation/deletion permission. Embedding responses are
@@ -261,6 +288,8 @@ Compose overrides the database hostname and storage path for container use.
 - With the backend running, smoke-test it with `curl --fail http://localhost:8000/api/health`.
 - Run relevant checks before reporting completion and state anything unverified.
 - Add focused tests as application behavior grows.
+- From the repository root, run `make -C backend check` for lint and types,
+  and `make -C backend test` for Python unit and integration tests.
 
 ### Documentation
 
