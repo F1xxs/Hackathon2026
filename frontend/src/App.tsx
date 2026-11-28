@@ -49,7 +49,7 @@ function Sidebar({ chatsBySubject, activeId, search, onSearch, searchRef, onNavi
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
-    <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
+    <a className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} href="#/" aria-current={!analytics && !activeId ? 'page' : undefined} onClick={onNavigate}><Icon name="plus" />New study chat</a>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
