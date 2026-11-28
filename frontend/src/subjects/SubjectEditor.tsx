@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { keepFocusInDialog } from '../dialog'
 import { Icon } from '../Icons'
 import type { Subject } from '../study-data'
-import { listMaterials, previewLink, saveSubject, uploadMaterials } from './api'
+import { getJoinCode, listMaterials, previewLink, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
 
@@ -49,6 +49,17 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     const controllers = linkChecks.current
     return () => { controllers.forEach(controller => controller.abort()) }
   }, [])
+
+  // The create response includes the join code; for an existing subject, fetch it.
+  const hasJoinCode = !!saved?.joinCode
+  useEffect(() => {
+    if (!savedId || hasJoinCode) return
+    const controller = new AbortController()
+    getJoinCode(savedId, controller.signal)
+      .then(code => { if (code) setSaved(current => current?.id === savedId ? { ...current, joinCode: code } : current) })
+      .catch(() => { /* The editor still works without the code; it is only informational. */ })
+    return () => controller.abort()
+  }, [savedId, hasJoinCode])
 
   useEffect(() => {
     const dialog = dialogRef.current

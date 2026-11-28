@@ -18,6 +18,15 @@ export function createSubject(name: string, csrfToken: string, signal?: AbortSig
   })
 }
 
+/** Owning teacher only: the subject's join code, to share it again after creation. */
+export async function getJoinCode(subjectId: string, signal?: AbortSignal): Promise<string | null> {
+  const body = await apiRequest<{ join_code: string | null }>(
+    `/api/subjects/${encodeURIComponent(subjectId)}/join-code`,
+    { signal },
+  )
+  return body.join_code
+}
+
 /** Student-only. Re-submitting the same code is a harmless no-op. */
 export function joinSubject(code: string, csrfToken: string, signal?: AbortSignal): Promise<Subject> {
   return apiRequest<Subject>('/api/subjects/join', {

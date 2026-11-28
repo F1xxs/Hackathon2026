@@ -30,8 +30,8 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-function Sidebar({ chatsBySubject, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading }: {
-  chatsBySubject: Record<string, WorkspaceChat[]>; activeId?: string; search: string; onSearch: (value: string) => void
+function Sidebar({ chatsBySubject, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading }: {
+  chatsBySubject: Record<string, WorkspaceChat[]>; activeId?: string; activeSubjectId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
   user: User
   subjects: Subject[]; onCreate: () => void; analytics: boolean; catalogLoading: boolean
@@ -67,9 +67,17 @@ function Sidebar({ chatsBySubject, activeId, search, onSearch, searchRef, onNavi
       {groups.filter(group => !query || group.chats.length > 0 || group.subject.name.toLowerCase().includes(query)).map(({ subject, chats: items }) => {
         const expanded = !collapsed.includes(subject.id)
         return <section className="subject-group" key={subject.id}>
-          <button className="subject-toggle" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
-            <span className="subject-name">{subject.name}</span><span className="subject-toggle-sign" aria-hidden="true">{expanded ? '−' : '+'}</span>
-          </button>
+          <div className="subject-row">
+            <a className={`subject-link${subject.id === activeSubjectId ? (activeId ? ' is-current' : ' is-active') : ''}`} href={`#/subject/${subject.id}`} aria-current={subject.id === activeSubjectId && !activeId ? 'page' : undefined} onClick={() => {
+              // A second click on the open subject folds its chats; otherwise opening it unfolds them.
+              const reopening = subject.id === activeSubjectId && !activeId
+              setCollapsed(current => reopening && !current.includes(subject.id) ? [...current, subject.id] : current.filter(id => id !== subject.id))
+              onNavigate()
+            }}><span className="subject-name">{subject.name}</span></a>
+            <button className="subject-toggle-button" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${subject.name} chats`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
+              <span className="subject-toggle-sign" aria-hidden="true">{expanded ? '−' : '+'}</span>
+            </button>
+          </div>
           <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a></li>)}</ul>
         </section>
       })}
@@ -441,7 +449,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
   const closeSidebar = () => mobileSidebarRef.current?.close()
   const openSubjectEditor = () => { closeSidebar(); setEditor('new') }
   const sidebarProps = {
-    subjects: subjects ?? [], chatsBySubject, activeId: activeChat?.id, search, onSearch: setSearch,
+    subjects: subjects ?? [], chatsBySubject, activeId: activeChat?.id, activeSubjectId: analytics ? undefined : subject?.id, search, onSearch: setSearch,
     onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), user, onCreate: openSubjectEditor, analytics, catalogLoading,
   }
 

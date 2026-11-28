@@ -14,6 +14,9 @@ def test_teacher_create_rename_upload_and_material_scope(client):
         {key: value for key, value in subject.items() if key != "join_code"}
     ]
     assert client.get(f"/api/subjects/{subject_id}/materials").json()["items"] == []
+    join_code = client.get(f"/api/subjects/{subject_id}/join-code")
+    assert join_code.status_code == 200, join_code.text
+    assert join_code.json() == {"join_code": subject["join_code"]}
 
     upload = client.post(
         f"/api/subjects/{subject_id}/materials",
@@ -68,6 +71,7 @@ def test_student_and_other_teacher_cannot_manage_subjects(client):
         == 404
     )
     assert client.get(f"/api/subjects/{subject_id}/materials").status_code == 404
+    assert client.get(f"/api/subjects/{subject_id}/join-code").status_code == 404
     assert (
         client.post(
             f"/api/subjects/{subject_id}/materials",
@@ -77,6 +81,7 @@ def test_student_and_other_teacher_cannot_manage_subjects(client):
     )
 
     student_id = login_as(client)
+    assert client.get(f"/api/subjects/{subject_id}/join-code").status_code == 403
     assert client.post("/api/subjects", json={"name": "Not allowed"}).status_code == 403
     assert (
         client.patch(
