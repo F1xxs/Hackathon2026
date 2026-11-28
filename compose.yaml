@@ -17,6 +17,33 @@ services:
       - "8000:8000"
     environment:
       WATCHFILES_FORCE_POLLING: "true"
+      DATABASE_URL: postgresql://knowledge:knowledge@database:5432/knowledge
+      STORAGE_DIR: /app/data/files
+    env_file:
+      - path: ./backend/.env
+        required: false
     volumes:
       - ./backend:/app
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: knowledge
+      POSTGRES_USER: knowledge
+      POSTGRES_PASSWORD: knowledge
+    ports:
+      - "127.0.0.1:${DATABASE_PORT:-5432}:5432"
+    volumes:
+      - knowledge-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge -d knowledge"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  knowledge-db:
 

@@ -7,3 +7,5 @@ __pycache__
 .git
 .env
 .env.*
+data/
+tests/
