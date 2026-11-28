@@ -1,0 +1,17 @@
+- generic [ref=e12]:
+  - banner [ref=e13]:
+    - link "Course library" [ref=e14] [cursor=pointer]:
+      - /url: /
+    - generic [ref=e15]: Dr. Taylor
+    - button "Sign out" [ref=e16] [cursor=pointer]
+  - generic [ref=e17]:
+    - complementary "Subjects and sections" [ref=e18]:
+      - generic [ref=e19]:
+        - text: Subject
+        - combobox "Subject" [ref=e20]:
+          - option "Choose a subject" [selected]
+          - option "Applied mathematics"
+    - main [ref=e21]:
+      - generic [ref=e23]:
+        - heading "Your teaching materials" [level=1] [ref=e24]
+        - paragraph [ref=e25]: Choose a subject before adding files or links.

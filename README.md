@@ -16,7 +16,7 @@ file ingestion/downloads, saved links, and semantic agent retrieval.
 
 ### Frontend preview
 
-The Folio frontend follows the Figma study workspace: choose a subject before
+The Lecly frontend follows the Figma study workspace: choose a subject before
 starting a chat, or open an existing conversation from the sidebar. Activity cards
 offer tests, flashcards, and summaries; choosing a teacher material fills an
 editable request in the composer. Enter sends, Shift+Enter adds a line, and

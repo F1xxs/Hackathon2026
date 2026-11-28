@@ -30,6 +30,7 @@ from backend.remote_connect.router import create_router
 from backend.services.embeddings import EmbeddingError, Embeddings
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
+from backend.services.vision import Vision
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -50,6 +51,22 @@ def ensure_test_teacher(database: Database, settings: Settings) -> None:
         )
 
 
+def ensure_test_student(database: Database, settings: Settings) -> None:
+    """Dev/test convenience: guarantee one student account exists on startup.
+    Idempotent — reruns update the password rather than creating duplicates."""
+    with database.connection() as conn:
+        conn.execute(
+            """INSERT INTO app_users VALUES (%s,%s,%s,%s,'student')
+            ON CONFLICT(email) DO UPDATE SET password_hash=EXCLUDED.password_hash""",
+            (
+                uid("user"),
+                settings.test_student_email,
+                password_hash(settings.test_student_password),
+                "Test Student",
+            ),
+        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_request_logging()
@@ -63,8 +80,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await run_in_threadpool(database.open)
         if settings.create_test_teacher:
             await run_in_threadpool(ensure_test_teacher, database, settings)
+        if settings.create_test_student:
+            await run_in_threadpool(ensure_test_student, database, settings)
         embeddings = Embeddings(settings)
-        worker = IndexWorker(database, embeddings, settings)
+        vision = Vision(settings)
+        worker = IndexWorker(database, embeddings, settings, vision)
         app.state.knowledge = KnowledgeService(database, embeddings, settings)
         app.state.llm = LLM(settings)
         app.state.tutor_worker = TutorWorker(database, app.state.llm)
@@ -79,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await run_in_threadpool(app.state.tutor_worker.close)
                 await run_in_threadpool(worker.close)
             embeddings.close()
+            vision.close()
             app.state.llm.close()
             database.pool.close()
 

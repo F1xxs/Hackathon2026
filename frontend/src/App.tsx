@@ -46,11 +46,11 @@ function Sidebar({ chatsBySubject, activeId, activeSubjectId, search, onSearch, 
   const pinsExpanded = !collapsed.includes('pinned')
   return <>
     <div className="sidebar-brand">
-      <a href="#/" className="wordmark" aria-label="Folio home" onClick={onNavigate}><BrandMark /><span translate="no">folio</span></a>
+      <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
-    <a className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} href="#/" aria-current={!analytics && !activeId ? 'page' : undefined} onClick={onNavigate}><Icon name="plus" />New study chat</a>
+    <button type="button" className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} aria-current={!analytics && !activeId ? 'page' : undefined} disabled={catalogLoading || subjects.length === 0} onClick={() => { window.location.hash = '/'; onNavigate() }}><Icon name="plus" />New study chat</button>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
@@ -261,8 +261,8 @@ function PracticeQuestionCard({ chatId, question, csrfToken }: { chatId: string;
 }
 
 function AssistantMessage({ chatId, message, csrfToken }: { chatId: string; message: Message; csrfToken: string }) {
-  return <article className="assistant-message" aria-label="Folio reply">
-    <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Folio</strong><span>Your study companion</span></div>
+  return <article className="assistant-message" aria-label="Lecly reply">
+    <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Your study companion</span></div>
     <div className="assistant-content">
       <MarkdownContent>{message.content}</MarkdownContent>
       {message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} />}
@@ -344,7 +344,6 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
     listAllSubjects(controller.signal).then(async loaded => {
       if (controller.signal.aborted) return
       setSubjects(loaded)
-      if (isTeacher) return
       const entries = await Promise.all(loaded.map(async item => {
         try { return [item.id, await listChats(item.id, controller.signal)] as const } catch { return [item.id, []] as const }
       }))
@@ -353,7 +352,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
       if (!controller.signal.aborted) setSubjectsError(errorMessage(error, 'Unable to load your subjects.'))
     })
     return () => controller.abort()
-  }, [catalogAttempt, isTeacher])
+  }, [catalogAttempt])
 
   // Load messages for the active chat the first time it's opened.
   useEffect(() => {
@@ -379,9 +378,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
 
   async function ensureChat(title: string): Promise<WorkspaceChat> {
     if (activeChat) return activeChat
-    const created = isTeacher
-      ? { id: newClientId(), subject_id: subject!.id, title, created_at: new Date().toISOString() }
-      : await createChat(subject!.id, title, csrfToken)
+    const created = await createChat(subject!.id, title, csrfToken)
     setChatsBySubject(current => ({ ...current, [created.subject_id]: [...(current[created.subject_id] ?? []), created] }))
     setMessagesByChat(current => ({ ...current, [created.id]: [] }))
     setDrafts(current => ({ ...current, [created.id]: draft, [draftKey]: '' }))
@@ -398,16 +395,10 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
     try {
       const title = text.length > 60 ? `${text.slice(0, 59)}…` : text
       const chat = await ensureChat(title)
-      if (isTeacher) {
-        const message: Message = { id: newClientId(), role: 'user', content: text, created_at: new Date().toISOString(), test: null }
-        setMessagesByChat(current => ({ ...current, [chat.id]: [...(current[chat.id] ?? []), message] }))
-        if (!messages.length) setChatsBySubject(current => ({ ...current, [subject.id]: current[subject.id].map(item => item.id === chat.id ? { ...item, title } : item) }))
-      } else {
-        if (pendingSend.current?.chatId !== chat.id || pendingSend.current.text !== text) pendingSend.current = { chatId: chat.id, text, id: newClientId() }
-        const result = await sendMessage(chat.id, text, pendingSend.current.id, csrfToken)
-        setMessagesByChat(current => ({ ...current, [chat.id]: [...(current[chat.id] ?? []), result.user_message, result.assistant_message] }))
-        pendingSend.current = null
-      }
+      if (pendingSend.current?.chatId !== chat.id || pendingSend.current.text !== text) pendingSend.current = { chatId: chat.id, text, id: newClientId() }
+      const result = await sendMessage(chat.id, text, pendingSend.current.id, csrfToken)
+      setMessagesByChat(current => ({ ...current, [chat.id]: [...(current[chat.id] ?? []), result.user_message, result.assistant_message] }))
+      pendingSend.current = null
       setDrafts(current => ({ ...current, [chat.id]: '' }))
     } catch (error) {
       setSendError(errorMessage(error, 'The tutor could not respond. Please try again.'))
@@ -415,7 +406,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
   }
 
   async function handleCreateTest() {
-    if (!subject || sending || isTeacher) return
+    if (!subject || sending) return
     setSending(true)
     setSendError('')
     try {
@@ -440,7 +431,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
 
   function chooseMaterial(material: string) {
     if (!activity) return
-    if (activity.id === 'test' && !isTeacher) void handleCreateTest()
+    if (activity.id === 'test') void handleCreateTest()
     else setDraft(`${activity.request} based on ${material}.`)
     setActivity(null)
     requestAnimationFrame(() => composerRef.current?.focus())
@@ -495,7 +486,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
         <footer className="composer-area">
           {sendError && <p className="preview-notice chat-error" role="alert">{sendError}</p>}
           <form className="composer" onSubmit={handleSend}><label className="visually-hidden" htmlFor="message">Ask about {subject.name}</label><textarea ref={composerRef} id="message" name="message" rows={1} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.name}…`} value={draft} disabled={sending} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.name}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || sending}><Icon name="arrowUp" /></button></div></form>
-          <p className="composer-caption">{isTeacher ? 'Teacher preview. Tutor messages and practice tests are currently available to students.' : sending ? 'Folio is thinking…' : hasConversation ? 'Answers use the subject’s materials when relevant.' : `Answers use ${subject.name} materials shared by your teacher.`}</p>
+          <p className="composer-caption">{sending ? 'Lecly is thinking…' : hasConversation ? 'Answers use the subject’s materials when relevant.' : `Answers use ${subject.name} materials shared by your teacher.`}</p>
         </footer>
       </>}
       {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
