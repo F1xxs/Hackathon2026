@@ -1,6 +1,7 @@
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { rehypeWave } from './wave'
 import './markdown.css'
 
 const plugins = [remarkGfm]
@@ -17,7 +18,9 @@ const components: Components = {
   table: ({ children }) => <div className="markdown-table" role="region" aria-label="Table" tabIndex={0}><table>{children}</table></div>,
 }
 
-export default function MarkdownContent({ children }: { children: string }) {
+/** `waveMsPerChar` plays a letter-by-letter wave entrance at that pace. */
+export default function MarkdownContent({ children, waveMsPerChar }: { children: string; waveMsPerChar?: number }) {
   // Keep raw HTML disabled and react-markdown's default safe URL handling.
-  return <div className="markdown-content"><Markdown remarkPlugins={plugins} components={components}>{children}</Markdown></div>
+  const rehypePlugins = waveMsPerChar ? [rehypeWave(waveMsPerChar)] : undefined
+  return <div className="markdown-content"><Markdown remarkPlugins={plugins} rehypePlugins={rehypePlugins} components={components}>{children}</Markdown></div>
 }

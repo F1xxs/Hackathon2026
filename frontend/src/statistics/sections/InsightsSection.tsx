@@ -1,5 +1,7 @@
 import { formatDateTime, formatNumber, formatRate } from '../format'
 import type { InsightTopic, Insights } from '../types'
+import { waveDuration } from '../wave'
+import { WaveText } from './WaveText'
 
 const statusMessages: Record<Exclude<Insights['status'], 'ready'>, string> = {
   pending: 'The summary is still being prepared. The other statistics are already up to date.',
@@ -56,15 +58,25 @@ function count(value: number, singular: string, plural = `${singular}s`): string
   return `${formatNumber(value)} ${value === 1 ? singular : plural}`
 }
 
+/** `animate` plays the arrival animation for a summary that just finished generating. */
 export function InsightsSection({
   insights,
   topicNames,
+  animate = false,
 }: {
   insights: Insights
   topicNames: Map<string, string>
+  animate?: boolean
 }) {
   const tidy = (text: string) => tidyAiText(text, topicNames)
-  const summary = insights.status === 'ready' ? insights.summary : null
+  const summary = insights.status === 'ready' && insights.summary ? tidy(insights.summary) : null
+  // Topic cards rise in one after another once the summary text has landed.
+  const cardsStart = summary && animate ? waveDuration(summary) : 0
+  const reveal = (order: number) =>
+    animate ? { className: 'stats-reveal', style: { animationDelay: `${cardsStart + order * 120}ms` } } : {}
+  // Reveal order: each group's title, then its cards; the second group follows the first.
+  const groupStart = (groupIndex: number) =>
+    groupIndex === 0 ? 0 : topicsByTone[groups[0].tone].length + 1
   const topicsByTone: Record<Tone, InsightTopic[]> = {
     attention: insights.topics_needing_attention,
     strong: insights.topics_with_stronger_understanding,
@@ -83,28 +95,40 @@ export function InsightsSection({
         )}
       </div>
 
-      <p
-        className={summary ? 'stats-insights__summary' : 'stats-muted'}
-        role={insights.status === 'pending' ? 'status' : undefined}
-      >
-        {summary
-          ? tidy(summary)
-          : statusMessages[insights.status === 'ready' ? 'insufficient_data' : insights.status]}
-      </p>
+      {insights.status === 'pending' ? (
+        <div className="stats-insights__loading" role="status">
+          <span className="stats-typing-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          Lecly is preparing a summary of this period…
+        </div>
+      ) : (
+        <p className={summary ? 'stats-insights__summary' : 'stats-muted'}>
+          {summary ? (
+            <WaveText text={summary} animate={animate} />
+          ) : (
+            statusMessages[insights.status === 'ready' ? 'insufficient_data' : insights.status]
+          )}
+        </p>
+      )}
 
       {summary && (
         <div className="stats-insights__columns">
-          {groups.map((group) => (
+          {groups.map((group, groupIndex) => (
             <div key={group.tone} className={`stats-insight-group stats-insight-group--${group.tone}`}>
-              <h3>
+              <h3 {...reveal(groupStart(groupIndex))}>
                 {group.title}
                 <span className="stats-insight-group__count">{topicsByTone[group.tone].length}</span>
               </h3>
               {topicsByTone[group.tone].length === 0 ? (
                 <p className="stats-muted stats-small">{group.empty}</p>
               ) : (
-                topicsByTone[group.tone].map((topic) => (
-                  <InsightCard key={topic.topic_id} topic={topic} tidy={tidy} />
+                topicsByTone[group.tone].map((topic, topicIndex) => (
+                  <div key={topic.topic_id} {...reveal(groupStart(groupIndex) + 1 + topicIndex)}>
+                    <InsightCard topic={topic} tidy={tidy} />
+                  </div>
                 ))
               )}
             </div>

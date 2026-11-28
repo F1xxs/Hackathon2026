@@ -25,3 +25,15 @@
 .markdown-content img { max-width: 100%; height: auto; border-radius: 6px; }
 .markdown-content .contains-task-list { padding-left: 0; list-style: none; }
 .markdown-content .task-list-item input { margin-right: 8px; accent-color: var(--color-accent); }
+
+/* Letter wave for new tutor replies: each letter rises, overshoots a little and settles. */
+.wave-word { display: inline-block; white-space: nowrap; }
+.wave-char { display: inline-block; animation: wave-in 560ms cubic-bezier(.22, .8, .36, 1) both; will-change: transform, opacity; }
+@keyframes wave-in {
+  0% { opacity: 0; transform: translateY(.6em); }
+  55% { opacity: 1; transform: translateY(-.14em); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wave-char { animation: none; }
+}

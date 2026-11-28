@@ -28,7 +28,8 @@ import { TopicsSection } from './sections/TopicsSection'
 import { WeeklyResultsSection, type WeekResult } from './sections/WeeklyResultsSection'
 import type { AnalyticsResponse, Dashboard, Insights, Rate, StatsQuery, Subject } from './types'
 
-const INSIGHTS_POLL_MS = 15_000
+const INSIGHTS_FIRST_POLL_MS = 2_000
+const INSIGHTS_MAX_POLL_MS = 5_000
 
 type Tab = 'overview' | 'tests'
 
@@ -250,22 +251,36 @@ function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
   }, [query, requestKey, weekStarts])
 
   // The AI summary may still be generating while every other metric is ready.
+  // Check soon, then back off, so a summary that takes a few seconds shows quickly.
   const insightsPending = insights?.status === 'pending'
   useEffect(() => {
     if (!insightsPending) return
     const controller = new AbortController()
-    const timer = setInterval(() => {
-      fetchInsights(query, { signal: controller.signal })
-        .then((response) => setPolledInsights({ key: requestKey, value: response.data }))
-        .catch(() => {
-          // Keep showing the pending state; the next tick retries.
-        })
-    }, INSIGHTS_POLL_MS)
+    let delay = INSIGHTS_FIRST_POLL_MS
+    let timer = 0
+    const poll = () => {
+      timer = window.setTimeout(() => {
+        fetchInsights(query, { signal: controller.signal })
+          .then((response) => setPolledInsights({ key: requestKey, value: response.data }))
+          .catch(() => {
+            // Keep showing the pending state; the next check retries.
+          })
+          .finally(() => {
+            if (controller.signal.aborted) return
+            delay = Math.min(delay * 1.3, INSIGHTS_MAX_POLL_MS)
+            poll()
+          })
+      }, delay)
+    }
+    poll()
     return () => {
-      clearInterval(timer)
+      window.clearTimeout(timer)
       controller.abort()
     }
   }, [insightsPending, query, requestKey])
+  // Animate the summary only when it finished generating while this page was open.
+  const insightsArrivedLive =
+    dashboard?.insights.status === 'pending' && polledInsights?.key === requestKey && polledInsights.value.status !== 'pending'
 
   const topicNames = useMemo(
     () => new Map(dashboard?.topics.items.map((topic) => [topic.topic_id, topic.name]) ?? []),
@@ -304,7 +319,7 @@ function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
             onRetry={reload}
           />
           <TopicsSection topics={dashboard.topics} />
-          <InsightsSection insights={insights ?? dashboard.insights} topicNames={topicNames} />
+          <InsightsSection insights={insights ?? dashboard.insights} topicNames={topicNames} animate={insightsArrivedLive} />
           <ClustersSection
             query={query}
             initialPage={dashboard.question_clusters}
