@@ -2,6 +2,8 @@
 
 from typing import Annotated, Literal
 
+from anyio import from_thread
+
 from fastapi import APIRouter, Query, Request, Response
 from psycopg import Connection
 from psycopg.rows import DictRow
@@ -42,6 +44,7 @@ router = APIRouter(
 
 class NewChat(Input):
     title: str = Field(default="New chat", min_length=1, max_length=200)
+    connection_id: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class NewMessage(Input):
@@ -306,9 +309,11 @@ def create_chat(
 ) -> dict:
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, "student")
+        if body.connection_id and request.app.state.connections.get_for(body.connection_id, user["id"]) is None:
+            raise ApiError(404, "not_found", "Connected project not found.")
         row = conn.execute(
-            "INSERT INTO chats(id,subject_id,user_id,title) VALUES (%s,%s,%s,%s) RETURNING id,subject_id,title,created_at",
-            (uid("chat"), subject_id, user["id"], body.title),
+            "INSERT INTO chats(id,subject_id,user_id,title,connection_id) VALUES (%s,%s,%s,%s,%s) RETURNING id,subject_id,title,created_at,connection_id",
+            (uid("chat"), subject_id, user["id"], body.title, body.connection_id),
         ).fetchone()
         assert row is not None
         return row
@@ -325,7 +330,7 @@ def list_chats(
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, "student")
         rows = conn.execute(
-            "SELECT id,subject_id,title,created_at FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
+            "SELECT id,subject_id,title,created_at,connection_id FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
             (subject_id, user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "chats:" + subject_id + ":" + user["id"])
@@ -405,11 +410,15 @@ def send_message(
             assert msg is not None
             conn.commit()
             try:
-                generated = TutorReply.model_validate(
-                    request.app.state.llm.complete(
-                        "tutor", context(conn, chat, request.app.state.knowledge)
+                payload = context(conn, chat, request.app.state.knowledge)
+                if chat["connection_id"]:
+                    result = from_thread.run(
+                        request.app.state.project_tutor.reply,
+                        chat["connection_id"], user["id"], payload,
                     )
-                )
+                else:
+                    result = request.app.state.llm.complete("tutor", payload)
+                generated = TutorReply.model_validate(result)
                 test = None
                 if generated.question:
                     question = save_question(
@@ -427,6 +436,8 @@ def send_message(
                 )
                 conn.commit()
             except (ApiError, ValidationError) as exc:
+                if isinstance(exc, ApiError) and exc.code.startswith("project_"):
+                    raise
                 status = (
                     exc.status
                     if isinstance(exc, ApiError) and exc.status in (502, 504)

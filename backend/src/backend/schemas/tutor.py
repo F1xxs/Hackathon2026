@@ -59,6 +59,7 @@ class Chat(BaseModel):
     subject_id: str
     title: str
     created_at: datetime
+    connection_id: str | None = None
 
 
 class QuestionSource(BaseModel):

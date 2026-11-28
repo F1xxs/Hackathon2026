@@ -66,6 +66,7 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
         response = await self.http.post("/api/auth/login", json=credentials)
         self.assertEqual(response.status_code, 200, response.text)
         self.csrf_token = response.json()["session"]["csrf_token"]
+        self.user_id = response.json()["user"]["id"]
         token = self.http.cookies["session"]
         self.http.cookies.clear()
         return token
@@ -243,3 +244,80 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
                 additional_headers={"Authorization": f"Bearer {self.token}"},
             ):
                 self.fail("Revoked or expired session was accepted")
+
+    async def test_web_chat_reads_project_through_llm_tools(self) -> None:
+        from backend.services.chat_completion import ChatCompletion
+        from pydantic import SecretStr
+
+        task, connection_id = await self.start_cli()
+        with self.app.state.knowledge.database.connection() as conn:
+            conn.execute("INSERT INTO app_users VALUES ('teacher_web','webteacher@example.edu','','Teacher','teacher')")
+            conn.execute("INSERT INTO subjects VALUES ('sub_web','Programming','teacher_web','web')")
+            conn.execute("INSERT INTO memberships VALUES ('sub_web',%s)", (self.user_id,))
+        completion: ChatCompletion = self.app.state.project_tutor.completion
+        await completion.client.aclose()
+        requests = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            payload = json.loads(request.content)
+            requests.append(payload)
+            self.assertNotIn('response_format', payload)
+            self.assertEqual(payload['tool_choice'], 'required' if len(requests) == 1 else 'auto')
+            tools = {tool['function']['name'] for tool in payload['tools']}
+            self.assertEqual(tools, {'list_directory', 'read_file', 'search_files'})
+            if len(requests) == 1:
+                message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                    {'id': 'read_1', 'type': 'function', 'function': {'name': 'read_file', 'arguments': '{"path":"example.py"}'}}
+                ]}
+            else:
+                tool_result = payload['messages'][-1]
+                self.assertEqual(tool_result['role'], 'tool')
+                self.assertEqual(tool_result['tool_call_id'], 'read_1')
+                self.assertIn("print('local context')", tool_result['content'])
+                message = {'role': 'assistant', 'content': json.dumps({
+                    'content': 'example.py prints local context.', 'question': None,
+                })}
+            return httpx.Response(200, json={'choices': [{'message': message, 'finish_reason': 'stop'}]})
+
+        completion.client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        completion.settings.llm_model = 'test-model'
+        completion.settings.llm_api_key = SecretStr('test-key')
+        async with httpx.AsyncClient(base_url=self.base, cookies={'session': self.token}, headers={
+            'Origin': 'http://testserver', 'X-CSRF-Token': self.csrf_token,
+        }) as browser:
+            projects = await browser.get('/api/remote-connect/projects')
+            self.assertEqual([item['id'] for item in projects.json()], [connection_id])
+            invalid = await browser.post('/api/subjects/sub_web/chats', json={'connection_id': 'missing'})
+            self.assertEqual(invalid.status_code, 404)
+            created = await browser.post('/api/subjects/sub_web/chats', json={'connection_id': connection_id})
+            self.assertEqual(created.status_code, 201, created.text)
+            self.assertEqual(created.json()['connection_id'], connection_id)
+            chat_id = created.json()['id']
+            endpoint = f'/api/chats/{chat_id}/messages'
+            body = {'content': 'Explain example.py', 'client_message_id': 'web1'}
+            response = await browser.post(endpoint, json=body)
+            self.assertEqual(response.status_code, 201, response.text)
+            self.assertEqual(response.json()['assistant_message']['content'], 'example.py prints local context.')
+            replay = await browser.post(endpoint, json=body)
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(len(requests), 2)
+            messages = (await browser.get(endpoint)).json()['items']
+            self.assertEqual(len(messages), 2)
+            self.assertNotIn("print('local context')", json.dumps(messages))
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+            offline = await browser.post(endpoint, json={'content': 'Read again', 'client_message_id': 'web2'})
+            self.assertEqual(offline.status_code, 409, offline.text)
+            self.assertEqual(offline.json()['error']['code'], 'project_disconnected')
+
+    async def test_cli_login_uses_existing_account_sessions(self) -> None:
+        from cli.auth import login
+
+        token = await login(self.base, 'student@example.edu', 'correct-password-123', 'http://testserver')
+        response = await self.http.get('/api/remote-connect/connections', headers={'Authorization': f'Bearer {token}'})
+        self.assertEqual(response.status_code, 200)
+        with self.assertRaisesRegex(ValueError, 'Login failed'):
+            await login(self.base, 'student@example.edu', 'wrong-password', 'http://testserver')
+        with self.assertRaisesRegex(ValueError, 'origin was rejected'):
+            await login(self.base, 'student@example.edu', 'correct-password-123', 'https://other.example')
