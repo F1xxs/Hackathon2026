@@ -40,12 +40,12 @@ export type IconName = keyof typeof icons
 
 export function Icon({ name }: { name: IconName }) {
   const [src, size] = icons[name]
-  return <img className="icon" src={src} width={size} height={size} alt="" aria-hidden="true" />
+  return <span className="icon" aria-hidden="true" style={{ width: size, height: size, maskImage: `url("${src}")` }} />
 }
 
 export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true">
-    <img className="upper-fold" src={upperFold} width="18.5504" height="12.5" alt="" />
-    <img className="lower-fold" src={lowerFold} width="22.5" height="16.6667" alt="" />
+    <span className="upper-fold" style={{ width: 18.5504, height: 12.5, maskImage: `url("${upperFold}")` }} />
+    <span className="lower-fold" style={{ width: 22.5, height: 16.6667, maskImage: `url("${lowerFold}")` }} />
   </span>
 }

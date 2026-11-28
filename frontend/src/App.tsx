@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { BrandMark, Icon } from './Icons'
 import { activities, initialChats, subjects } from './study-data'
@@ -13,7 +13,7 @@ function keepFocusInDialog(event: ReactKeyboardEvent<HTMLDialogElement>) {
   if (event.key !== 'Tab') return
   const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
     'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled)',
-  )).filter(element => element.getClientRects().length > 0)
+  )).filter(element => element.getClientRects().length > 0 && (!(element instanceof HTMLInputElement) || element.type !== 'radio' || element.checked))
   const first = items[0]
   const last = items.at(-1)
   if (event.shiftKey && document.activeElement === first) {
@@ -25,10 +25,11 @@ function keepFocusInDialog(event: ReactKeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse }: {
+function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings }: {
   chats: Chat[]; activeId?: string; search: string; onSearch: (value: string) => void
-  searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void
+  searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
 }) {
+  const treeId = useId()
   const [collapsed, setCollapsed] = useState<string[]>([])
   const query = search.trim().toLowerCase()
   const groups = subjects.map(subject => ({ subject, chats: chats.filter(chat => chat.subjectId === subject.id && `${subject.title} ${chat.title}`.toLowerCase().includes(query)) }))
@@ -38,23 +39,45 @@ function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onC
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
     <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
-    <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => onSearch(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></div>
+    <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <p className="nav-label">Your subjects</p>
       {groups.filter(group => !query || group.chats.length > 0).map(({ subject, chats: items }) => {
-        const expanded = !!query || !collapsed.includes(subject.id)
+        const expanded = !collapsed.includes(subject.id)
         return <section className="subject-group" key={subject.id}>
-          <button className="subject-toggle" aria-expanded={expanded} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
-            <span className={`subject-icon ${subject.id}`}><Icon name={subject.icon} /></span>
-            <span className="subject-name">{subject.title}</span><span className="chat-count">{items.length}</span><span className={expanded ? 'chevron' : 'chevron is-closed'}><Icon name="chevronDown" /></span>
+          <button className="subject-toggle" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
+            <span className="subject-name">{subject.title}</span><span className="subject-toggle-sign" aria-hidden="true">{expanded ? '−' : '+'}</span>
           </button>
-          {expanded && <ul className="chat-list">{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><Icon name={chat.id === activeId ? 'messageActive' : 'message'} /><span>{chat.title}</span>{chat.saved && <span className="saved-dot" aria-label="Saved chat" />}</a></li>)}</ul>}
+          <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a></li>)}</ul>
         </section>
       })}
       {query && groups.every(group => group.chats.length === 0) && <p className="search-empty">No chats match “{search}”. Try a subject name.</p>}
     </nav>
-    <div className="account"><span className="avatar">JD</span><div><strong>Jamie Davis</strong><span>Demo workspace</span></div></div>
+    <button type="button" className="account" onClick={onSettings} aria-haspopup="dialog"><span className="avatar">JD</span><span className="account-info"><strong>Jamie Davis</strong><span>Settings</span></span></button>
   </>
+}
+
+type Theme = 'light' | 'dark'
+
+function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem('folio-theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch { /* Use the device preference when storage is unavailable. */ }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function UserSettings({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
+  return <dialog ref={dialogRef} className="settings-dialog" aria-labelledby="settings-title" onKeyDown={keepFocusInDialog} onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close() }}>
+    <div className="settings-panel">
+      <div className="dialog-top"><h2 id="settings-title">Settings</h2><button type="button" className="text-button" onClick={() => dialogRef.current?.close()}>Close</button></div>
+      <section className="settings-content" aria-labelledby="account-settings-title">
+        <h3 id="account-settings-title">Account</h3>
+        <dl className="account-details"><div><dt>Name</dt><dd>Jamie Davis</dd></div><div><dt>Workspace</dt><dd>Demo workspace</dd></div></dl>
+        <p>Login and account management will be available here.</p>
+      </section>
+    </div>
+  </dialog>
 }
 
 function MaterialPicker({ subject, activity, onChoose, onClose }: {
@@ -99,6 +122,8 @@ function AssistantMessage({ message }: { message: Message }) {
 }
 
 function App() {
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const settingsRef = useRef<HTMLDialogElement>(null)
   const [chats, setChats] = useState(initialChats)
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/')
   const [subjectDrafts, setSubjectDrafts] = useState<Record<string, string>>({})
@@ -118,6 +143,11 @@ function App() {
   const draft = activeChat?.draft ?? (subject ? subjectDrafts[subject.id] ?? '' : '')
   const hasConversation = messages.length > 0
 
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('folio-theme', theme) } catch { /* The selected theme still works for this session. */ }
+  }, [theme])
+
   useEffect(() => {
     const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setActivity(null); setNotice(''); mobileSidebarRef.current?.close() }
     window.addEventListener('hashchange', navigate)
@@ -126,6 +156,7 @@ function App() {
 
   useEffect(() => {
     const searchShortcut = (event: KeyboardEvent) => {
+      if (settingsRef.current?.open) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (window.matchMedia('(max-width: 760px)').matches) { if (!mobileSidebarRef.current?.open) mobileSidebarRef.current?.showModal(); mobileSearchRef.current?.focus() }
@@ -166,7 +197,7 @@ function App() {
   }
 
   const closeSidebar = () => mobileSidebarRef.current?.close()
-  const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar }
+  const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal() }
 
   return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to main content</a>
@@ -176,9 +207,16 @@ function App() {
       <header className="workspace-header">
         <button className="icon-button show-sidebar" aria-label="Show sidebar" onClick={() => { if (window.matchMedia('(max-width: 760px)').matches) mobileSidebarRef.current?.showModal(); else setSidebarHidden(false) }}><Icon name="panel" /></button>
         <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? activeChat?.id === 'photosynthesis' ? 'Photosynthesis' : 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
+        <div className="header-actions">
         {activeChat && <button className={`icon-button bookmark-button${activeChat.saved ? ' is-saved' : ''}`} aria-label={activeChat.saved ? 'Unsave chat' : 'Save chat'} aria-pressed={!!activeChat.saved} onClick={() => setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, saved: !chat.saved } : chat))}><Icon name="bookmark" /></button>}
+        <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />}
+          </svg>
+        </button>
+        </div>
       </header>
-      {!subject ? <section className="subject-selection" aria-labelledby="choose-subject-title"><h1 id="choose-subject-title">Choose a subject to start a chat</h1><p>Answers use the materials your teacher has shared for that subject.</p><div className="subject-grid">{subjects.map(item => <a className="subject-card" href={`#/subject/${item.id}`} key={item.id} aria-label={`Start a ${item.title} chat`}><span className="card-icon-row"><span className="card-icon"><Icon name="bookCard" /></span><Icon name="arrowCard" /></span><h2>{item.title}</h2><p>{item.description}</p><span className="material-count"><Icon name="fileCard" />{item.materialCount} teacher materials</span></a>)}</div></section> : <>
+      {!subject ? <section className="subject-selection" aria-labelledby="choose-subject-title"><h1 id="choose-subject-title">Choose a subject to start a chat</h1><p>Answers use the materials your teacher has shared for that subject.</p><div className="subject-grid">{subjects.map(item => <a className="subject-card" href={`#/subject/${item.id}`} key={item.id} aria-label={`Start a ${item.title} chat`}><span className="card-icon-row"><span className="card-icon"><Icon name="bookCard" /></span><Icon name="arrowCard" /></span><h2>{item.title}</h2><p>{item.description}</p></a>)}</div></section> : <>
         <div className={`chat-body${hasConversation ? ' has-conversation' : ''}`} ref={messageListRef}>
           {hasConversation ? <section className="conversation-content" aria-labelledby="conversation-title">
             <div className="conversation-title"><p><Icon name={subject.icon} /><span>{subject.title}</span>{activeChat?.id === 'photosynthesis' && <span className="topic-name">/ Plant biology</span>}</p><h1 id="conversation-title">{activeChat?.id === 'photosynthesis' ? 'Making sense of photosynthesis' : activeChat?.title}</h1></div>
@@ -188,12 +226,13 @@ function App() {
         </div>
         <footer className="composer-area">
           {notice && <p className="preview-notice" role="status">{notice}</p>}
-          <form className="composer" onSubmit={sendMessage}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><button type="button" className="materials-button" onClick={() => setActivity('materials')}><Icon name="file" />Teacher materials</button><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim()}><Icon name="arrowUp" /></button></div></form>
+          <form className="composer" onSubmit={sendMessage}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim()}><Icon name="arrowUp" /></button></div></form>
           <p className="composer-caption">{hasConversation ? 'Preview workspace. AI answers are not connected yet.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
       {subject && activity && <MaterialPicker key={`${subject.id}-${typeof activity === 'string' ? activity : activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
     </main>
+    <UserSettings dialogRef={settingsRef} />
   </div>
 }
 
