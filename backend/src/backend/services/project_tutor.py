@@ -6,7 +6,7 @@ from mcp.shared.exceptions import McpError
 
 from backend.core.helpers import ApiError
 from backend.core.settings.remote_connect import ProjectTutorLimits
-from backend.prompts.project import DISCONNECTED, DISCONNECTED_DURING_RESPONSE, EXPLORATION_EXHAUSTED, PROJECT_TUTOR
+from backend.prompts.project import DISCONNECTED, DISCONNECTED_DURING_RESPONSE, EXPLORATION_EXHAUSTED, project_instructions
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.services.chat_completion import ChatCompletion
 from backend.services.project_budget import ProjectBudget
@@ -17,11 +17,12 @@ logger = logging.getLogger(__name__)
 
 
 class ProjectTutor:
-    def __init__(self, registry: ConnectionRegistry, completion: ChatCompletion, limits: ProjectTutorLimits | None = None) -> None:
+    def __init__(self, registry: ConnectionRegistry, completion: ChatCompletion, limits: ProjectTutorLimits | None = None, *, persona: str = "encouraging") -> None:
         self.registry = registry
         self.completion = completion
         self.limits = limits or ProjectTutorLimits()
         self.reply_parser = TutorReplyParser()
+        self.instructions = project_instructions(persona)
 
     async def reply(self, connection_id: str, user_id: str, payload: dict) -> dict:
         try:
@@ -39,7 +40,7 @@ class ProjectTutor:
         toolbox = ProjectToolbox(self.registry, connection_id, user_id, self.limits.tool_timeout_seconds)
         connected = toolbox.connected
         messages = [
-            {"role": "system", "content": PROJECT_TUTOR},
+            {"role": "system", "content": self.instructions},
             {"role": "user", "content": json.dumps(payload, default=str)},
         ]
         budget = ProjectBudget(self.limits)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import MarkdownContent from '../chat/MarkdownContent'
 import type { FormEvent } from 'react'
 import { getTest, submitAttempt, newClientId } from '../tutor/api'
 import type { AnswerInput, Attempt, PublicQuestion } from '../tutor/types'
@@ -16,7 +17,7 @@ function resultLabel(result: Attempt['result']): string {
 }
 
 /** Renders a practice question embedded in a chat message and handles submitting an attempt. */
-export default function PracticeQuestionCard({ chatId, question, csrfToken }: { chatId: string; question: PublicQuestion; csrfToken: string }) {
+export default function PracticeQuestionCard({ chatId, question, csrfToken, onAttempt }: { chatId: string; question: PublicQuestion; csrfToken: string; onAttempt: () => void }) {
   const [selectedOptionId, setSelectedOptionId] = useState('')
   const [text, setText] = useState('')
   const [attempt, setAttempt] = useState<Attempt | null>(null)
@@ -39,6 +40,7 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken }: { 
     setError('')
     try {
       setAttempt(await submitAttempt(chatId, question.test_id, newClientId(), answer, csrfToken))
+      onAttempt()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to submit your answer. Please try again.')
     } finally {
@@ -50,6 +52,7 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken }: { 
     try {
       const detail = await getTest(chatId, question.test_id)
       setAttempt(detail.attempts.at(-1) ?? null)
+      onAttempt()
     } catch { /* Keep showing the current state; the user can try again. */ }
   }
 
@@ -67,7 +70,7 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken }: { 
       {error && <p className="chat-error" role="alert">{error}</p>}
     </form> : <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
       <strong>{resultLabel(attempt?.result ?? null)}</strong>
-      {attempt?.feedback && <p>{attempt.feedback}</p>}
+      {attempt?.feedback && <MarkdownContent>{attempt.feedback}</MarkdownContent>}
       {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
     </div>}
   </div>

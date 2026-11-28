@@ -168,7 +168,7 @@ def test_automatic_question_is_saved_atomically_and_keys_stay_private(
         == 422
     )
     login_as(client, "teacher@example.edu", "teacher")
-    assert client.get(f"/api/chats/{cid}/messages").status_code == 403
+    assert client.get(f"/api/chats/{cid}/messages").status_code == 404
 
 
 def test_material_selection_requires_usable_subject_material(

@@ -1,30 +1,29 @@
-/* Teacher statistics page in the Folio visual style. Every rule is scoped
-   under .stats so it never affects the rest of the app. */
+/* Teacher analytics inside the Folio workspace. Colors come from the site
+   theme tokens in index.css, so light and dark themes both apply. Every rule
+   is scoped under .stats so it never affects the rest of the app. */
 
 .stats {
-  color-scheme: light;
-  --background: #fff;
-  --surface: #f5f7f5;
-  --text: #243b36;
-  --muted: #687971;
-  --border: #e2e8e2;
-  --border-strong: #bdcec3;
-  --accent: #17685c;
-  --accent-hover: #105347;
-  --mint: #e5f1ea;
-  --mint-strong: #d2e8da;
-  --track: #edf2ed;
+  --background: var(--color-background);
+  --surface: var(--color-surface);
+  --text: var(--color-text);
+  --muted: var(--color-muted);
+  --border: var(--color-border);
+  --border-strong: color-mix(in srgb, var(--color-border) 60%, var(--color-text));
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --mint: var(--color-mint);
+  --mint-strong: color-mix(in srgb, var(--color-accent) 20%, var(--color-background));
+  --track: color-mix(in srgb, var(--color-border) 45%, var(--color-background));
+  --shadow: var(--color-shadow);
+
+  /* Status colors for results; always shown with a text label. */
   --good: #2f9461;
   --warning: #e0912b;
   --critical: #d1493f;
-  --neutral: #b6c2bb;
+  --neutral: color-mix(in srgb, var(--color-text) 30%, var(--color-background));
 
-  min-height: 100vh;
-  background: var(--surface);
   color: var(--text);
-  font: 14px/1.55 Manrope, system-ui, sans-serif;
-  font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
+  font: 14px/1.55 Manrope, sans-serif;
   text-align: left;
 }
 
@@ -69,28 +68,31 @@
 
 /* Page layout */
 
-.stats-main {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 32px clamp(16px, 3.5vw, 48px) 48px;
-}
-
-/* Header */
-
+/* Spacing, h1 and subtitle come from the site's .subject-selection and
+   .subject-selection-heading classes (App.css, subjects.css). */
 .stats-header {
-  display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px 24px;
-  margin-bottom: 24px;
+  margin-bottom: 32px;
 }
 
-.stats-header h1 {
-  font-size: 30px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: -0.65px;
+.stats-header__title {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.stats-header .stats-controls {
+  justify-content: flex-end;
+}
+
+/* The site stacks .subject-selection-heading into a column on phones. */
+@media (max-width: 760px) {
+  .stats-header__title {
+    flex: none;
+  }
+
+  .stats-header .stats-controls {
+    justify-content: flex-start;
+  }
 }
 
 .stats-header__title p {
@@ -98,8 +100,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
-  color: var(--muted);
 }
 
 .stats-controls {
@@ -109,25 +109,23 @@
   gap: 10px;
 }
 
+/* Tabs and dropdowns follow .manage-subject-button: surface fill, accent text. */
 .stats-tabs {
   display: inline-flex;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--background);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface);
 }
 
 .stats-tabs__tab {
   min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
+  padding: 0 14px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
-  transition: background-color 150ms, color 150ms;
 }
 
 .stats-tabs__tab:hover {
@@ -135,38 +133,61 @@
 }
 
 .stats-tabs__tab[aria-selected='true'] {
-  background: var(--mint);
+  background: var(--background);
+  color: var(--accent);
+  box-shadow: 0 1px 3px var(--shadow);
+}
+
+.stats-dropdown {
+  position: relative;
+  display: inline-flex;
+  color: var(--text);
+}
+
+/* Chevron drawn with currentColor so it follows the theme. */
+.stats-dropdown::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.stats-dropdown--subject {
   color: var(--accent);
 }
 
 .stats-dropdown select {
-  min-height: 46px;
-  padding: 0 36px 0 16px;
+  min-height: 42px;
+  padding: 0 34px 0 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--background)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23243b36' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    no-repeat right 14px center;
-  font-size: 13px;
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+  font-size: 12px;
   font-weight: 600;
   appearance: none;
   cursor: pointer;
 }
 
 .stats-dropdown select:hover {
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 
 .stats-dropdown--subject select {
   min-width: 11rem;
-  border-color: var(--accent);
-  background-color: var(--mint);
+  border-color: transparent;
+  background: var(--surface);
   color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2317685c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .stats-dropdown--subject select:hover {
-  border-color: var(--accent-hover);
+  background: var(--mint);
 }
 
 /* Grid of cards */
@@ -199,22 +220,18 @@
 .stats-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
-  padding: 22px 24px;
+  padding: 22px 22px 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--background);
 }
 
 .stats-card__title {
-  font-size: 17px;
-  line-height: 1.4;
+  font-size: 18px;
+  line-height: 28px;
   font-weight: 600;
-}
-
-.stats-state {
-  align-items: flex-start;
 }
 
 .stats-section-head {
@@ -264,28 +281,28 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--mint);
-  color: var(--accent);
-  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .stats-chip--up {
-  background: #e2f3e8;
-  color: #1f7a48;
+  background: color-mix(in srgb, var(--good) 16%, var(--background));
+  color: color-mix(in srgb, var(--good) 70%, var(--text));
 }
 
 .stats-chip--down {
-  background: #fbe7e5;
-  color: #a5352c;
+  background: color-mix(in srgb, var(--critical) 14%, var(--background));
+  color: color-mix(in srgb, var(--critical) 70%, var(--text));
 }
 
 .stats-chip--warning {
-  background: #fcf0dc;
-  color: #8f5c10;
+  background: color-mix(in srgb, var(--warning) 18%, var(--background));
+  color: color-mix(in srgb, var(--warning) 55%, var(--text));
   white-space: normal;
 }
 
@@ -328,27 +345,29 @@
   }
 }
 
-.stats-kpi dt {
+.stats-kpi__label {
+  margin-top: 4px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
 }
 
 .stats-kpi__value {
-  font-size: 34px;
+  font-size: 28px;
   line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.8px;
+  font-weight: 600;
+  letter-spacing: -0.65px;
   font-variant-numeric: tabular-nums;
 }
 
 /* Weekly results: vertical columns */
 
+/* Fills the card when a taller neighbour stretches the grid row. */
 .stats-columns {
   display: flex;
+  flex: 1;
   align-items: stretch;
   gap: clamp(8px, 2vw, 24px);
-  height: 250px;
+  min-height: 250px;
   padding-top: 26px;
 }
 
@@ -615,7 +634,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--background);
-  box-shadow: 0 3px 12px #21423314;
+  box-shadow: 0 3px 12px var(--shadow);
   transform: translateX(-50%);
   pointer-events: none;
   font-size: 12px;
@@ -669,10 +688,10 @@
 }
 
 .stats-tests__accuracy {
-  font-size: 40px;
+  font-size: 32px;
   line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.8px;
+  font-weight: 600;
+  letter-spacing: -0.65px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -760,29 +779,6 @@
 
 /* Buttons */
 
-.stats-button {
-  align-self: flex-start;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--background);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.stats-button:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: #f9fcfa;
-}
-
-.stats-button:disabled {
-  color: var(--muted);
-  cursor: progress;
-}
-
 .stats-link-button {
   padding: 0;
   border: 0;
@@ -796,59 +792,84 @@
 /* AI teaching summary card */
 
 .stats-insights__summary {
-  max-width: 70ch;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--mint);
-  font-size: 16px;
-  line-height: 1.55;
-  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.65;
 }
 
-.stats-insights__grid {
+.stats-insights__columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 4px;
 }
 
+@media (max-width: 860px) {
+  .stats-insights__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stats-insight-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stats-insight-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Status dot before the group title; the title text carries the meaning. */
+.stats-insight-group h3::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.stats-insight-group--attention h3::before {
+  background: var(--warning);
+}
+
+.stats-insight-group__count {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Built like the site's activity cards: plain border, no colored frame. */
 .stats-insight {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px;
+  padding: 16px 18px;
   border: 1px solid var(--border);
   border-radius: 12px;
+  background: var(--background);
 }
 
-.stats-insight--attention {
-  border-color: #e9c99a;
-  box-shadow: inset 3px 0 0 var(--warning);
-}
-
-.stats-insight--strong {
-  box-shadow: inset 3px 0 0 var(--good);
-}
-
-.stats-insight h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
+.stats-insight h4 {
+  margin: 0;
   font-size: 15px;
-  font-weight: 700;
-}
-
-.stats-insight__label {
-  font-size: 12px;
   font-weight: 600;
 }
 
-.stats-insight--attention .stats-insight__label {
-  color: #8f5c10;
-}
-
-.stats-insight--strong .stats-insight__label {
-  color: #1f7a48;
+.stats-insight > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .stats-insight__action {
@@ -857,13 +878,25 @@
   background: var(--surface);
 }
 
-.stats-insight__evidence {
+.stats-insight__action span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.stats-insight__action p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.stats-insight__stats {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: auto;
-  color: var(--muted);
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .stats-insights__limits summary {
@@ -900,4 +933,9 @@
   .stats * {
     transition: none !important;
   }
+}
+
+/* "Show more" uses the site's .manage-subject-button. */
+.stats-more {
+  align-self: flex-start;
 }

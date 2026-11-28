@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { asChat, asMessage, asSubject } from '../api/mappers'
 import type { ApiChat, ApiMessage, ApiSubject } from '../api/types'
@@ -20,7 +20,7 @@ export function useWorkspace(chatId: string | undefined, role: 'student' | 'teac
     const controller = new AbortController()
     async function load() {
       const rows = await api.all<ApiSubject>('/subjects', controller.signal)
-      const conversations = role === 'student' ? await Promise.all(rows.map(subject => api.all<ApiChat>(`/subjects/${encodeURIComponent(subject.id)}/chats`, controller.signal))) : []
+      const conversations = await Promise.all(rows.map(subject => api.all<ApiChat>(`/subjects/${encodeURIComponent(subject.id)}/chats`, controller.signal)))
       if (controller.signal.aborted) return
       setSubjects(rows.map(asSubject))
       setChats(conversations.flat().map(asChat))
@@ -30,20 +30,27 @@ export function useWorkspace(chatId: string | undefined, role: 'student' | 'teac
     return () => controller.abort()
   }, [role])
 
+  const receiveMessages = useCallback((id: string, rows: ApiMessage[]) => {
+    setHistoryError(current => current?.chatId === id ? null : current)
+    setChats(current => current.map(chat => chat.id === id ? {
+      ...chat, messages: [...rows.map(asMessage), ...chat.messages.filter(message => !rows.some(row => row.id === message.id))],
+    } : chat))
+  }, [])
+
   useEffect(() => {
     if (!chatId || loading) return
     const controller = new AbortController()
-    api.all<ApiMessage>(`/chats/${encodeURIComponent(chatId)}/messages`, controller.signal).then(rows => {
-      if (controller.signal.aborted) return
-      setHistoryError(current => current?.chatId === chatId ? null : current)
-      setChats(current => current.map(chat => chat.id === chatId ? {
-        ...chat, messages: [...rows.map(asMessage), ...chat.messages.filter(message => !rows.some(row => row.id === message.id))],
-      } : chat))
-    }).catch(cause => { if (!controller.signal.aborted) setHistoryError({ chatId, message: cause instanceof Error ? cause.message : 'Could not load messages.' }) })
+    api.all<ApiMessage>(`/chats/${encodeURIComponent(chatId)}/messages`, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) receiveMessages(chatId, rows) })
+      .catch(cause => { if (!controller.signal.aborted) setHistoryError({ chatId, message: cause instanceof Error ? cause.message : 'Could not load messages.' }) })
       .finally(() => { if (!controller.signal.aborted) setLoadedChatId(chatId) })
     return () => controller.abort()
-  }, [chatId, loading])
+  }, [chatId, loading, receiveMessages])
+
+  function reloadMessages(id: string) {
+    void api.all<ApiMessage>(`/chats/${encodeURIComponent(id)}/messages`).then(rows => receiveMessages(id, rows)).catch(cause => setHistoryError({ chatId: id, message: cause instanceof Error ? cause.message : 'Could not refresh messages.' }))
+  }
 
   const error = actions.error || (historyError?.chatId === chatId ? historyError?.message : '') || workspaceError
-  return { subjects, setSubjects, chats, setChats, loading, messagesLoading: !!chatId && loadedChatId !== chatId, ...projects, ...actions, error }
+  return { reloadMessages, subjects, setSubjects, chats, setChats, loading, messagesLoading: !!chatId && loadedChatId !== chatId, ...projects, ...actions, error }
 }

@@ -6,24 +6,41 @@ import type { User } from '../api/types'
 
 const chatHref = (id: string) => `#/chat/${encodeURIComponent(id)}`
 
-export default function Sidebar({ subjects, user, chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings }: {
-  subjects: Subject[]; user: User; chats: Chat[]; activeId?: string; search: string; onSearch: (value: string) => void
+export default function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading }: {
+  chats: Chat[]; activeId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
+  user: User
+  subjects: Subject[]; onCreate: () => void; analytics: boolean; catalogLoading: boolean
 }) {
   const treeId = useId()
+  const initials = user.display_name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase()
   const [collapsed, setCollapsed] = useState<string[]>([])
   const query = search.trim().toLowerCase()
-  const groups = subjects.map(subject => ({ subject, chats: chats.filter(chat => chat.subjectId === subject.id && `${subject.title} ${chat.title}`.toLowerCase().includes(query)) }))
+  const groups = subjects.map(subject => ({ subject, chats: chats.filter(chat => chat.subjectId === subject.id).filter(chat => `${subject.title} ${chat.title}`.toLowerCase().includes(query)) }))
+  const pinned = groups.flatMap(group => group.chats.filter(chat => chat.saved))
+  const hasPins = chats.some(chat => chat.saved)
+  const pinsExpanded = !collapsed.includes('pinned')
   return <>
     <div className="sidebar-brand">
-      <a href="#/" className="wordmark" aria-label="Folio home" onClick={onNavigate}><BrandMark /><span translate="no">folio</span></a>
+      <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
-    <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
+    {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
+    <button type="button" className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} aria-current={!analytics && !activeId ? 'page' : undefined} disabled={catalogLoading || subjects.length === 0} onClick={() => { window.location.hash = '/'; onNavigate() }}><Icon name="plus" />New study chat</button>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
-      <p className="nav-label">Your subjects</p>
-      {groups.filter(group => !query || group.chats.length > 0).map(({ subject, chats: items }) => {
+      <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
+        <button className="subject-toggle" id={`${treeId}-pinned`} aria-expanded={pinsExpanded} aria-controls={`${treeId}-pinned-list`} onClick={() => setCollapsed(current => current.includes('pinned') ? current.filter(id => id !== 'pinned') : [...current, 'pinned'])}>
+          <Icon name="bookmark" /><span className="subject-name">Pinned chats</span><span className="subject-toggle-sign" aria-hidden="true">{pinsExpanded ? '−' : '+'}</span>
+        </button>
+        <div id={`${treeId}-pinned-list`} hidden={!pinsExpanded}>
+          {pinned.length > 0 ? <ul className="chat-list">{pinned.map(chat => <li key={chat.id}>
+            <a href={chatHref(chat.id)} className={`chat-link${chat.id === activeId ? ' is-active' : ''}`} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>
+          </li>)}</ul> : <p className="pinned-empty">{hasPins && query ? 'No pinned chats match your search.' : 'Use the bookmark in a chat to pin it here.'}</p>}
+        </div>
+      </section>
+      <div className="nav-subject-heading"><p className="nav-label">Your subjects</p>{user.role === 'teacher' && <button className="icon-button" aria-label="Create subject" disabled={catalogLoading} onClick={onCreate}><Icon name="plus" /></button>}</div>
+      {groups.filter(group => !query || group.chats.length > 0 || group.subject.title.toLowerCase().includes(query)).map(({ subject, chats: items }) => {
         const expanded = !collapsed.includes(subject.id)
         return <section className="subject-group" key={subject.id}>
           <button className="subject-toggle" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
@@ -32,8 +49,8 @@ export default function Sidebar({ subjects, user, chats, activeId, search, onSea
           <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a></li>)}</ul>
         </section>
       })}
-      {query && groups.every(group => group.chats.length === 0) && <p className="search-empty">No chats match “{search}”. Try a subject name.</p>}
+      {query && groups.every(group => group.chats.length === 0 && !group.subject.title.toLowerCase().includes(query)) && <p className="search-empty">No chats match “{search}”. Try a subject name.</p>}
     </nav>
-    <button type="button" className="account" onClick={onSettings} aria-haspopup="dialog"><span className="avatar">{user.display_name.slice(0, 2).toUpperCase()}</span><span className="account-info"><strong>{user.display_name}</strong><span>Settings</span></span></button>
+    <button type="button" className="account" onClick={onSettings} aria-haspopup="dialog"><span className="avatar">{initials}</span><span className="account-info"><strong>{user.display_name}</strong><span>Settings</span></span></button>
   </>
 }

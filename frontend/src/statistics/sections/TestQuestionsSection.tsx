@@ -66,7 +66,7 @@ export function TestQuestionsSection({ query, topics, topicNames }: TestQuestion
       {list.hasMore && list.status !== 'loading' && (
         <button
           type="button"
-          className="stats-button"
+          className="manage-subject-button stats-more"
           onClick={list.loadMore}
           disabled={list.status === 'loadingMore'}
         >

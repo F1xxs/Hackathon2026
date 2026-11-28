@@ -15,6 +15,10 @@ class AuthenticationSettings(BaseModel):
     test_teacher_email: str = "teacher@test.local"
     test_teacher_password: str = "TeacherPass123!"
 
+    create_test_student: bool = False
+    test_student_email: str = "student@test.local"
+    test_student_password: str = "StudentPass123!"
+
     @model_validator(mode="after")
     def validate_service_keys(self) -> "AuthenticationSettings":
         admin, agent = self.admin_api_key.get_secret_value(), self.agent_api_key.get_secret_value()

@@ -1,6 +1,5 @@
-// Data access for the teacher dashboard. By default it serves mock data so the
-// UI can be built before the backend is ready; set VITE_STATS_SOURCE=api to
-// call the real endpoints through the Vite /api proxy.
+// Data access for the teacher dashboard. Uses the authenticated API by default;
+// set VITE_STATS_SOURCE=mock for a local design preview.
 
 import { buildMockActivity, buildMockTests } from './mockData'
 import { getSubjectMock, mockSubjects } from './mockSubjects'
@@ -17,7 +16,7 @@ import type {
   Tests,
 } from './types'
 
-export const USE_MOCKS = import.meta.env.VITE_STATS_SOURCE !== 'api'
+export const USE_MOCKS = import.meta.env.VITE_STATS_SOURCE === 'mock'
 /** Optional subject to open first when the URL does not name one. */
 export const DEFAULT_SUBJECT_ID: string | undefined = import.meta.env.VITE_STATS_SUBJECT_ID || undefined
 export const PAGE_SIZE = 20

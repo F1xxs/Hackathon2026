@@ -1,6 +1,6 @@
 # Hackathon2026
 
-Folio is a study workspace with a React frontend, FastAPI backend, subject-scoped
+Lecly is a study workspace with a React frontend, FastAPI backend, subject-scoped
 knowledge retrieval, and an optional read-only connection to a local codebase.
 
 > This is a hackathon prototype. Code and behavior change quickly, so keep
@@ -21,6 +21,9 @@ knowledge retrieval, and an optional read-only connection to a local codebase.
 Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
 saved project; chat can continue without filesystem access while it is offline.
+Teachers can manage subjects/materials and open analytics from the sidebar.
+Students and teachers can chat within their own subjects. Chat pins are currently
+kept in workspace memory and reset on reload.
 Selecting a different project starts a new conversation. Older disconnected chats
 can be explicitly reconnected through the project selector, preserving messages.
 
@@ -96,8 +99,10 @@ Retain both lockfiles. Run `make -C backend help` for Python commands.
 
 ### Accounts and subjects
 
-Registration creates a student. Teachers create subjects and share join codes;
-students enter a code to enroll. A newly created subject displays its code once.
+Registration creates a student. Teachers create/edit subjects, upload sources,
+and share join codes;
+students enter a code to enroll. A newly created subject displays its code once. Website-source preview/import
+in the editor currently reports unavailable; its backend preview endpoint is deferred.
 For demo accounts and an enrolled subject, set `SEED_TEACHER_PASSWORD` and
 `SEED_STUDENT_PASSWORD` in your environment, then run from `backend/`:
 
@@ -147,7 +152,9 @@ change notifications are deferred.
 Required variables and examples live in [backend/.env.example](backend/.env.example).
 Keep secrets in ignored `.env` files. Configure `LLM_BASE_URL`, `LLM_API_KEY`, and
 `LLM_MODEL` for the tutor; project chat additionally requires native function calling.
-Embedding configuration is independent. Document text and search queries go to the
+`TUTOR_PERSONA` selects the encouraging or sarcastic tutor style. Configure the
+optional `VISION_*` provider to transcribe uploaded images. Embedding configuration
+is independent. Document text and search queries go to the
 embedding provider; unavailable providers produce errors rather than fake results.
 Changing embedding identity/dimensions or chunk settings requires re-ingestion in a
 new database. Configure `ALLOWED_ORIGINS` for the website and enable secure cookies

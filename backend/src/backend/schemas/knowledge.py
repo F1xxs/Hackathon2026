@@ -74,6 +74,19 @@ class LinkResult(BaseModel):
     duplicate: bool
 
 
+class LinkCheckResult(BaseModel):
+    document_id: UUID
+    url: str
+    title: str
+    success: bool
+    chunk_count: int
+    error: str | None = None
+
+
+class LinkCheckResponse(BaseModel):
+    results: list[LinkCheckResult]
+
+
 class DocumentPage(BaseModel):
     items: list[Document]
     next_cursor: UUID | None

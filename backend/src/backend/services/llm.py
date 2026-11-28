@@ -8,6 +8,7 @@ import httpx
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.prompts import INSTRUCTIONS, LLMTask
+from backend.prompts.tutoring import tutor_instructions
 
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ class LLM:
                 json={
                     "model": self.settings.llm_model,
                     "messages": [
-                        {"role": "system", "content": INSTRUCTIONS[task]},
+                        {"role": "system", "content": tutor_instructions(self.settings.tutor_persona) if task == "tutor" else INSTRUCTIONS[task]},
                         {"role": "user", "content": json.dumps(payload, default=str)},
                     ],
                     "response_format": {"type": "json_object"},

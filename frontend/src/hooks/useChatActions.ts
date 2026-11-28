@@ -9,7 +9,7 @@ import type { Chat, Subject } from '../study-data'
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
 type ChatFailure = { scope: string; message: string }
-type ChatAction = 'message' | 'test' | 'reconnect' | null
+type ChatAction = 'message' | 'test' | 'reconnect' | 'pin' | null
 
 export function useChatActions(scope: string, csrfToken: string, setChats: Dispatch<SetStateAction<Chat[]>>) {
   const [action, setAction] = useState<ChatAction>(null)
@@ -104,8 +104,26 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     }
   }
 
+  async function toggleSaved(subject: Subject, connectionId: string, activeChat?: Chat) {
+    if (busy.current) return
+    busy.current = true
+    setAction('pin')
+    setFailure(null)
+    let targetId = activeChat?.id
+    try {
+      const target = await ensureChat(subject, `New ${subject.title} chat`, connectionId, activeChat)
+      targetId = target.id
+      setChats(current => current.map(chat => chat.id === target.id ? { ...chat, saved: !chat.saved } : chat))
+    } catch (cause) {
+      setFailure({ scope: targetId ?? scope, message: errorMessage(cause, 'Unable to pin this chat.') })
+    } finally {
+      busy.current = false
+      setAction(null)
+    }
+  }
+
   return {
-    send, createTest, reconnectProject, pending: action !== null, creatingTest: action === 'test',
+    send, createTest, reconnectProject, toggleSaved, pending: action !== null, creatingTest: action === 'test',
     error: failure?.scope === scope ? failure.message : '',
   }
 }

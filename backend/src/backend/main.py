@@ -14,6 +14,7 @@ from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
 from backend.api.materials import router as materials_router
+from backend.api.subjects import router as subjects_router
 from backend.core.config import Settings
 from backend.core.helpers import ApiError, uid
 from backend.core.request_logging import (
@@ -33,6 +34,7 @@ from backend.services.llm import LLM
 from backend.services.chat_completion import ChatCompletion
 from backend.services.project_tutor import ProjectTutor
 from backend.services.project_context import ProjectContext
+from backend.services.vision import Vision
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -53,6 +55,22 @@ def ensure_test_teacher(database: Database, settings: Settings) -> None:
         )
 
 
+def ensure_test_student(database: Database, settings: Settings) -> None:
+    """Dev/test convenience: guarantee one student account exists on startup.
+    Idempotent — reruns update the password rather than creating duplicates."""
+    with database.connection() as conn:
+        conn.execute(
+            """INSERT INTO app_users VALUES (%s,%s,%s,%s,'student')
+            ON CONFLICT(email) DO UPDATE SET password_hash=EXCLUDED.password_hash""",
+            (
+                uid("user"),
+                settings.test_student_email,
+                password_hash(settings.test_student_password),
+                "Test Student",
+            ),
+        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_request_logging()
@@ -68,15 +86,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await run_in_threadpool(database.open)
             if settings.create_test_teacher:
                 await run_in_threadpool(ensure_test_teacher, database, settings)
+            if settings.create_test_student:
+                await run_in_threadpool(ensure_test_student, database, settings)
             embeddings = Embeddings(settings)
             resources.callback(embeddings.close)
+            vision = Vision(settings)
+            resources.callback(vision.close)
             app.state.knowledge = KnowledgeService(database, embeddings, settings)
             app.state.llm = LLM(settings)
             resources.callback(app.state.llm.close)
             completion = ChatCompletion(settings)
             resources.push_async_callback(completion.close)
-            app.state.project_tutor = ProjectTutor(registry, completion)
-            worker = IndexWorker(database, embeddings, settings)
+            app.state.project_tutor = ProjectTutor(registry, completion, persona=settings.tutor_persona)
+            worker = IndexWorker(database, embeddings, settings, vision)
             app.state.tutor_worker = TutorWorker(database, app.state.llm)
             if settings.worker_enabled:
                 worker.start()
@@ -223,6 +245,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(accounts_router)
+    app.include_router(subjects_router)
     app.include_router(conversations_router)
     app.include_router(analytics_router)
     app.include_router(materials_router)

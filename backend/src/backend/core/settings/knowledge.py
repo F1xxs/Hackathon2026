@@ -18,6 +18,7 @@ class KnowledgeSettings(BaseModel):
     chunk_size: int = Field(default=1200, ge=100, le=4000)
     chunk_overlap: int = Field(default=200, ge=0)
     worker_enabled: bool = True
+    rag_min_score: float = Field(default=0.2, ge=-1.0, le=1.0)
 
     @model_validator(mode="after")
     def validate_chunk_overlap(self) -> "KnowledgeSettings":

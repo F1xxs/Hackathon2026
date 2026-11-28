@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from '../Icons'
 import { activities } from '../study-data'
 import type { User } from '../api/types'
-import JoinSubjectForm from './JoinSubjectForm'
-import CreateSubjectForm from './CreateSubjectForm'
+import SubjectEditor from '../subjects/SubjectEditor'
+import SubjectCatalog from './SubjectCatalog'
+import MaterialPicker from './MaterialPicker'
+import type { Activity, Subject } from '../study-data'
 import type { Subject as ApiSubject } from '../subjects/types'
 import { asSubject } from '../api/mappers'
 import { useWorkspace } from '../hooks/useWorkspace'
@@ -14,6 +16,8 @@ import AssistantMessage from './AssistantMessage'
 import ProjectSelector from './ProjectSelector'
 import ReconnectProject from './ReconnectProject'
 import { keepFocusInDialog } from '../lib/dialog'
+
+const AnalyticsPage = lazy(() => import('../statistics/StatisticsPage').then(module => ({ default: module.StatisticsPage })))
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
@@ -33,8 +37,10 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const settingsRef = useRef<HTMLDialogElement>(null)
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/')
   const routeChatId = route.startsWith('/chat/') ? route.split('/')[2] : undefined
-  const { subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, creatingTest, error, projectError, send, createTest, reconnectProject } = useWorkspace(routeChatId, user.role, csrfToken, route)
+  const { reloadMessages, toggleSaved, subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, creatingTest, error, projectError, send, createTest, reconnectProject } = useWorkspace(routeChatId, user.role, csrfToken, route)
   const [selectedProject, setSelectedProject] = useState('')
+  const [editor, setEditor] = useState<Subject | 'new' | null>(null)
+  const [activity, setActivity] = useState<Activity | null>(null)
   const [reconnectId, setReconnectId] = useState('')
   const [subjectDrafts, setSubjectDrafts] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
@@ -52,6 +58,8 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const messages = activeChat?.messages ?? []
   const draft = activeChat?.draft ?? (subject ? subjectDrafts[subject.id] ?? '' : '')
   const hasConversation = messages.length > 0
+  const analytics = route === '/analytics'
+  const isTeacher = user.role === 'teacher'
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -59,7 +67,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   }, [theme])
 
   useEffect(() => {
-    const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setReconnectId(''); mobileSidebarRef.current?.close() }
+    const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setActivity(null); setReconnectId(''); mobileSidebarRef.current?.close() }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
@@ -114,8 +122,17 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     }
   }
 
+  function chooseMaterial(material: string) {
+    if (!activity || !subject) return
+    if (activity.id === 'test') void createTest(subject, projectId, activeChat)
+    else setDraft(`${activity.request} based on ${material}.`)
+    setActivity(null)
+    requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
+  const openSubjectEditor = () => { mobileSidebarRef.current?.close(); setEditor('new') }
   const closeSidebar = () => mobileSidebarRef.current?.close()
-  const sidebarProps = { subjects, user, chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal() }
+  const sidebarProps = { subjects, user, chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), onCreate: openSubjectEditor, analytics, catalogLoading: loading }
 
   if (loading) return <main className="auth-loading" role="status">Loading your workspace…</main>
 
@@ -126,9 +143,10 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     <main id="main-content" className="workspace" tabIndex={-1}>
       <header className="workspace-header">
         <button className="icon-button show-sidebar" aria-label="Show sidebar" onClick={() => { if (window.matchMedia('(max-width: 760px)').matches) mobileSidebarRef.current?.showModal(); else setSidebarHidden(false) }}><Icon name="panel" /></button>
-        <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
+        <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{analytics ? <span>Analytics</span> : subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
         <div className="header-actions">
-        {activeChat && <button className={`icon-button bookmark-button${activeChat.saved ? ' is-saved' : ''}`} aria-label={activeChat.saved ? 'Unsave chat' : 'Save chat'} aria-pressed={!!activeChat.saved} onClick={() => setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, saved: !chat.saved } : chat))}><Icon name="bookmark" /></button>}
+        {isTeacher && subject && !analytics && <button type="button" className="manage-subject-button" onClick={() => setEditor(subject)}>Edit subject</button>}
+        {subject && !analytics && <button type="button" className={`icon-button bookmark-button${activeChat?.saved ? ' is-saved' : ''}`} aria-label={activeChat?.saved ? 'Unpin chat' : 'Pin chat'} aria-pressed={!!activeChat?.saved} disabled={pending} onClick={() => void toggleSaved(subject, projectId, activeChat)}><Icon name="bookmark" /></button>}
         <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />}
@@ -136,14 +154,16 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         </button>
         </div>
       </header>
-      {!subject ? <section className="subject-selection" aria-labelledby="choose-subject-title"><h1 id="choose-subject-title">Choose a subject to start a chat</h1>{error && <p role="alert">{error}</p>}<p>Answers use the materials your teacher has shared for that subject.</p><div className="subject-grid">{subjects.map(item => <a className="subject-card" href={`#/subject/${item.id}`} key={item.id} aria-label={`Start a ${item.title} chat`}><span className="card-icon-row"><span className="card-icon"><Icon name="bookCard" /></span><Icon name="arrowCard" /></span><h2>{item.title}</h2><p>{item.description}</p></a>)}</div>{user.role === 'teacher' ? <CreateSubjectForm csrfToken={csrfToken} onCreated={addSubject} /> : <JoinSubjectForm csrfToken={csrfToken} onJoined={addSubject} />}</section> : <>
+      {analytics ? isTeacher ? <section className="analytics-view" aria-label="Teacher analytics"><Suspense fallback={<p role="status">Loading analytics…</p>}><AnalyticsPage /></Suspense></section>
+        : <section className="subject-selection"><h1>Teacher access required</h1><p>Analytics is available to teachers.</p><a href="#/">Back to workspace</a></section>
+        : !subject ? <SubjectCatalog subjects={subjects} user={user} csrfToken={csrfToken} error={error} onCreate={openSubjectEditor} onEdit={setEditor} onJoined={addSubject} /> : <>
         <div className={`chat-body${hasConversation ? ' has-conversation' : ''}`} ref={messageListRef}>
           {messagesLoading && <p className="preview-notice" role="status">Loading messages…</p>}
           {hasConversation ? <section className="conversation-content" aria-labelledby="conversation-title">
             <div className="conversation-title"><p><Icon name={subject.icon} /><span>{subject.title}</span></p><h1 id="conversation-title">{activeChat?.title}</h1></div>
             <div className="date-separator"><span>{dateFormat.format(messages[0].time)}</span></div>
-            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} chatId={activeChat!.id} csrfToken={csrfToken} /> : <article className="user-message" key={message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}</div>
-          </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => { if (item.id === 'test') { void createTest(subject, projectId, activeChat); return } setDraft(`${item.request} for this subject.`) }} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
+            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} chatId={activeChat!.id} csrfToken={csrfToken} onAttempt={() => reloadMessages(activeChat!.id)} /> : <article className="user-message" key={message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}</div>
+          </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => setActivity(item)} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
         </div>
         <footer className="composer-area">
           {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
@@ -158,7 +178,11 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
           <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
+      {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
     </main>
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
+    {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onSaved={value => {
+      setSubjects(current => [...current.filter(item => item.id !== value.id), value].sort((a, b) => a.title.localeCompare(b.title)))
+    }} />}
   </div>
 }

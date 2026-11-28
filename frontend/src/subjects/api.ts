@@ -2,7 +2,10 @@
 // (GET /api/subjects — role-agnostic: a teacher sees subjects they own,
 // a student sees subjects they're enrolled in).
 
-import { apiRequest } from '../api/client'
+import { ApiError, apiRequest } from '../api/client'
+import type { Subject as EditorSubject } from '../study-data'
+import { uploadMaterials as uploadFiles } from '../materials/api'
+import type { MaterialDocument, UploadResult } from '../materials/types'
 import type { Page, Subject, SubjectWithCode } from './types'
 
 /** Teacher-only. The returned join_code is shown once; share it with students. */
@@ -37,4 +40,55 @@ export async function listAllSubjects(signal?: AbortSignal): Promise<Subject[]> 
     cursor = page.next_cursor
   } while (cursor)
   return subjects
+}
+
+export type SourceFile = Pick<MaterialDocument, 'id' | 'kind' | 'url' | 'title' | 'filename' | 'status' | 'error'>
+export type { UploadResult } from '../materials/types'
+
+export async function saveSubject(id: string | undefined, name: string, csrfToken: string): Promise<EditorSubject> {
+  const item = id
+    ? await apiRequest<Subject>(`/api/subjects/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name }, csrfToken })
+    : await createSubject(name, csrfToken)
+  return { id: item.id, title: item.name, description: `Materials shared by ${item.teacher.display_name}`, icon: 'book', ...('join_code' in item ? { joinCode: String(item.join_code) } : {}) }
+}
+
+export async function listMaterials(subjectId: string, signal?: AbortSignal): Promise<SourceFile[]> {
+  const files: SourceFile[] = []
+  let cursor: string | null = null
+  do {
+    const query = new URLSearchParams({ limit: '100' })
+    if (cursor) query.set('cursor', cursor)
+    const page = await apiRequest<Page<SourceFile>>(`/api/subjects/${encodeURIComponent(subjectId)}/materials?${query}`, { signal })
+    files.push(...page.items)
+    cursor = page.next_cursor
+  } while (cursor)
+  return files
+}
+
+export async function uploadMaterials(subjectId: string, files: File[], csrfToken: string): Promise<UploadResult[]> {
+  return (await uploadFiles(subjectId, files, csrfToken)).results
+}
+
+export type LinkPreview =
+  | { status: 'success'; title: string; content: string }
+  | { status: 'failed' | 'unavailable'; message: string }
+
+/** Future scraper contract: preview text without saving a subject or source.
+ * POST /api/materials/link-preview { url } -> LinkPreview.
+ * Until that endpoint exists, report unavailable; never fabricate scraped data.
+ */
+export async function previewLink(url: string, csrfToken: string, signal?: AbortSignal): Promise<LinkPreview> {
+  try {
+    const result = await apiRequest<LinkPreview>('/api/materials/link-preview', { method: 'POST', body: { url }, csrfToken, signal })
+    if (result.status === 'success') {
+      if (typeof result.content !== 'string' || !result.content.trim()) return { status: 'failed', message: 'No readable text was extracted from this page.' }
+      return { ...result, title: typeof result.title === 'string' ? result.title : '', content: result.content.trim() }
+    }
+    if (result.status === 'failed' || result.status === 'unavailable') return result
+    return { status: 'failed', message: 'The importer returned an unexpected response. Try again.' }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (error instanceof ApiError && [404, 405, 501].includes(error.status)) return { status: 'unavailable', message: 'Website import is not connected yet. This page has not been scraped.' }
+    return { status: 'failed', message: error instanceof Error ? error.message : 'Could not extract this page. Try again.' }
+  }
 }

@@ -36,7 +36,7 @@ export default function DeviceApproval({ code, session }: { code: string; sessio
   }
 
   return <main className="auth-page">
-    <header className="auth-header"><a href="#/" className="wordmark" aria-label="Folio home"><BrandMark /><span>folio</span></a></header>
+    <header className="auth-header"><a href="#/" className="wordmark" aria-label="Lecly home"><BrandMark /><span>Lecly</span></a></header>
     <div className="auth-content"><section className="auth-card" aria-labelledby="connect-title">
       <h1 id="connect-title">{decision === 'approved' ? 'CLI approved' : decision === 'denied' ? 'Connection declined' : 'Connect your CLI'}</h1>
       {decision ? <><p className="auth-description">{decision === 'approved' ? 'Return to your terminal. It will remember this sign-in and reconnect your project automatically.' : 'No access was granted to this CLI.'}</p><p className="auth-switch"><a href="#/">Back to workspace</a></p></> : <>
