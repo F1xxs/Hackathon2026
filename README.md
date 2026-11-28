@@ -39,6 +39,24 @@ the backend. Students see only subjects they are enrolled in. Accounts with the
 backend role `teacher` also see Analytics above New study chat, Create subject,
 and Edit subject. Teachers can rename their own subjects and upload source files;
 file processing status and individual upload failures are shown in the editor.
+Subject names and new sources are staged until Create subject or Save changes is
+pressed. Files, pasted notes, and successfully extracted website text are sent
+together in one upload batch, regardless of the selected source tab. Notes and
+website text become TXT sources; website text includes its original source URL.
+Website sources are knowledge inputs, not a list of student-facing bookmarks.
+Each URL has an Extract content button and its own extraction status. Editing a
+URL invalidates its previous preview. Extraction does not create a subject or
+save content; the final submit does that.
+
+The scraper is not implemented yet. The frontend expects
+`POST /api/materials/link-preview` with `{ "url": "https://…" }` and the session
+CSRF token. A successful response is
+`{ "status": "success", "title": "…", "content": "extracted text" }`;
+failure is `{ "status": "failed", "message": "…" }`. Missing endpoints show
+Import unavailable, never a simulated success. Failed or unchecked website
+sources stay in the editor; other source types can still be submitted.
+If a source fails to save, the editor keeps it for retry without recreating the
+subject or resubmitting sources that were saved successfully.
 Uploads use the browser session and CSRF token, never privileged knowledge API keys.
 An empty account shows an empty subject list rather than sample courses.
 

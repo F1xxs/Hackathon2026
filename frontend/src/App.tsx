@@ -163,7 +163,7 @@ function MaterialPicker({ subject, activity, onChoose, onClose }: {
     return () => { if (dialog?.open) dialog.close() }
   }, [])
   const browse = activity === 'materials'
-  const ready = files.filter(file => file.status === 'ready')
+  const ready = files.filter(file => file.status === 'ready' && file.kind !== 'link')
   return <dialog ref={dialogRef} className="material-dialog" aria-labelledby="material-question" onKeyDown={keepFocusInDialog} onClose={() => { if (!dialogRef.current?.open) onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="material-panel">
       <div className="dialog-top"><p><strong>{browse ? 'Teacher materials' : activity.title}</strong><span>/ {subject.name}</span></p><button className="text-button" onClick={onClose}>Cancel</button></div>
