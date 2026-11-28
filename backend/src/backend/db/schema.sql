@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS chats (
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS connection_id text;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_events jsonb NOT NULL DEFAULT '[]'::jsonb;
 CREATE TABLE IF NOT EXISTS topics (
     id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id), name text NOT NULL,
     UNIQUE(subject_id,name)
@@ -75,3 +76,19 @@ CREATE INDEX IF NOT EXISTS messages_chat ON chat_messages(chat_id,created_at,id)
 CREATE INDEX IF NOT EXISTS messages_pending ON chat_messages(analytics_status) WHERE role='user';
 CREATE INDEX IF NOT EXISTS attempts_pending ON test_attempts(grading_status);
 CREATE INDEX IF NOT EXISTS presentations_question ON test_presentations(question_id,question_version,presented_at);
+
+CREATE TABLE IF NOT EXISTS remote_devices (
+    id text PRIMARY KEY, user_id text NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    name text NOT NULL, token_hash text NOT NULL UNIQUE,
+    expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS remote_device_requests (
+    device_hash text PRIMARY KEY, user_code text NOT NULL UNIQUE, name text NOT NULL,
+    expires_at timestamptz NOT NULL, user_id text REFERENCES app_users(id) ON DELETE CASCADE,
+    approved boolean
+);
+CREATE TABLE IF NOT EXISTS remote_projects (
+    id text PRIMARY KEY, user_id text NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    device_id text REFERENCES remote_devices(id) ON DELETE SET NULL,
+    name text NOT NULL, connected_at timestamptz NOT NULL DEFAULT now()
+);

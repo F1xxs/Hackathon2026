@@ -2,17 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from '../Icons'
 import { activities } from '../study-data'
-import type { Activity } from '../study-data'
 import type { User } from '../api/types'
 import JoinSubjectForm from './JoinSubjectForm'
 import CreateSubjectForm from './CreateSubjectForm'
 import type { Subject as ApiSubject } from '../subjects/types'
+import { asSubject } from '../api/mappers'
 import { useWorkspace } from '../hooks/useWorkspace'
 import Sidebar from './Sidebar'
 import UserSettings from './UserSettings'
-import MaterialPicker from './MaterialPicker'
 import AssistantMessage from './AssistantMessage'
 import ProjectSelector from './ProjectSelector'
+import ReconnectProject from './ReconnectProject'
 import { keepFocusInDialog } from '../lib/dialog'
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -33,13 +33,12 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const settingsRef = useRef<HTMLDialogElement>(null)
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/')
   const routeChatId = route.startsWith('/chat/') ? route.split('/')[2] : undefined
-  const { subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, error, projectError, send, createTest } = useWorkspace(routeChatId, user.role, csrfToken)
+  const { subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, creatingTest, error, projectError, send, createTest, reconnectProject } = useWorkspace(routeChatId, user.role, csrfToken, route)
   const [selectedProject, setSelectedProject] = useState('')
+  const [reconnectId, setReconnectId] = useState('')
   const [subjectDrafts, setSubjectDrafts] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
   const [sidebarHidden, setSidebarHidden] = useState(false)
-  const [activity, setActivity] = useState<Activity | 'materials' | null>(null)
-  const [notice, setNotice] = useState('')
   const desktopSearchRef = useRef<HTMLInputElement>(null)
   const mobileSearchRef = useRef<HTMLInputElement>(null)
   const mobileSidebarRef = useRef<HTMLDialogElement>(null)
@@ -49,7 +48,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const activeChat = routeParts[1] === 'chat' ? chats.find(chat => chat.id === routeParts[2]) : undefined
   const subject = subjects.find(subject => subject.id === (activeChat?.subjectId ?? (routeParts[1] === 'subject' ? routeParts[2] : undefined)))
   const projectId = activeChat ? activeChat.connectionId ?? '' : selectedProject
-  const disconnected = !!projectId && !projects.some(project => project.id === projectId)
+  const disconnected = !!projectId && !projects.some(project => project.id === projectId && project.connected)
   const messages = activeChat?.messages ?? []
   const draft = activeChat?.draft ?? (subject ? subjectDrafts[subject.id] ?? '' : '')
   const hasConversation = messages.length > 0
@@ -60,7 +59,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   }, [theme])
 
   useEffect(() => {
-    const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setActivity(null); setNotice(''); mobileSidebarRef.current?.close() }
+    const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setReconnectId(''); mobileSidebarRef.current?.close() }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
@@ -88,32 +87,31 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!subject || !text || pending || disconnected) return
+    if (!subject || !text || pending) return
     if (await send(subject, text, projectId, activeChat)) {
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
     }
   }
 
   function addSubject(row: ApiSubject) {
-    setSubjects(current => current.some(subject => subject.id === row.id) ? current : [...current, {
-      id: row.id, title: row.name, description: `With ${row.teacher.display_name}`,
-      icon: 'book', materialCount: 0, materials: [],
-    }])
+    setSubjects(current => current.some(subject => subject.id === row.id) ? current : [...current, asSubject(row)])
   }
 
   function changeProject(id: string) {
+    if (activeChat && disconnected && id && id !== projectId) {
+      setReconnectId(id)
+      return
+    }
+    startProjectChat(id)
+  }
+
+  function startProjectChat(id: string) {
+    setReconnectId('')
     setSelectedProject(id)
     if (activeChat && subject && id !== projectId) {
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
       window.location.hash = `/subject/${subject.id}`
     }
-  }
-
-  function chooseMaterial(material: string) {
-    if (activity && activity !== 'materials') setDraft(`${activity.request} based on ${material}.`)
-    else setDraft(`Help me understand ${material}.`)
-    setActivity(null)
-    requestAnimationFrame(() => composerRef.current?.focus())
   }
 
   const closeSidebar = () => mobileSidebarRef.current?.close()
@@ -145,19 +143,21 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
             <div className="conversation-title"><p><Icon name={subject.icon} /><span>{subject.title}</span></p><h1 id="conversation-title">{activeChat?.title}</h1></div>
             <div className="date-separator"><span>{dateFormat.format(messages[0].time)}</span></div>
             <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} chatId={activeChat!.id} csrfToken={csrfToken} /> : <article className="user-message" key={message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}</div>
-          </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending || disconnected} onClick={() => { if (item.id === 'test') { void createTest(subject, projectId, activeChat); return } setDraft(`${item.request} for this subject.`) }} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
+          </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => { if (item.id === 'test') { void createTest(subject, projectId, activeChat); return } setDraft(`${item.request} for this subject.`) }} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
         </div>
         <footer className="composer-area">
-          {activeChat && <button type="button" className="text-button" disabled={pending || disconnected} onClick={() => void createTest(subject, projectId, activeChat)}>{pending ? 'Creating test…' : 'Create a practice test'}</button>}
+          {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
           <ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} />
+          {reconnectId && activeChat && <ReconnectProject name={projects.find(project => project.id === reconnectId)?.name ?? 'selected project'} pending={pending}
+            onConfirm={() => { void reconnectProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}
+            onNewChat={() => startProjectChat(reconnectId)} onCancel={() => setReconnectId('')} />}
+
           {(error || projectError) && <p className="preview-notice" role="alert">{error || projectError}</p>}
-          {pending && <p className="preview-notice" role="status">{projectId ? 'Reviewing your project…' : 'Thinking…'}</p>}
-          {notice && <p className="preview-notice" role="status">{notice}</p>}
-          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || disconnected || messagesLoading}><Icon name="arrowUp" /></button></div></form>
-          <p className="composer-caption">{projectId ? 'The AI can read files in the selected project. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
+          {pending && <p className="preview-notice" role="status">Thinking…</p>}
+          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
+          <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
-      {subject && activity && <MaterialPicker key={`${subject.id}-${typeof activity === 'string' ? activity : activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
     </main>
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
   </div>

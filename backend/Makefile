@@ -7,7 +7,7 @@ PYTHON_PATHS := src tests
 DIR ?= .
 BACKEND_URL ?= http://127.0.0.1:8000
 
-.PHONY: help sync run connect package test lint typecheck format format-check check fix
+.PHONY: help sync run connect projects logout package test lint typecheck format format-check check fix
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"; print "Usage: make <target>\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,7 +18,7 @@ sync: ## Install locked runtime and development dependencies
 run: ## Run the backend with auto-reload
 	$(UV) run uvicorn backend.main:app --reload
 
-connect: ## Connect DIR read-only; prompts for login unless REMOTE_CONNECT_TOKEN is set
+connect: ## Connect DIR read-only; browser approval is remembered
 	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)"
 
 package: ## Build the Python package
@@ -38,6 +38,12 @@ format: ## Format Python files
 
 format-check: ## Check Python formatting
 	$(RUFF) format --check $(PYTHON_PATHS)
+
+projects: ## List remembered local projects
+	$(UV) run remote-connect projects --backend "$(BACKEND_URL)"
+
+logout: ## Revoke the saved CLI sign-in for this backend
+	$(UV) run remote-connect logout --backend "$(BACKEND_URL)"
 
 check: lint typecheck ## Run lint and type checks
 

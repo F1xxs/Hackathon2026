@@ -11,7 +11,8 @@ from backend.api.analytics import Period, Snapshot
 from backend.api.conversations import grade_attempt
 from backend.core.helpers import ApiError, now, uid
 from backend.db.database import Database
-from backend.services.llm import LLM, Classification, InsightText
+from backend.services.llm import LLM
+from backend.schemas.llm import Classification, InsightText
 
 logger = logging.getLogger(__name__)
 

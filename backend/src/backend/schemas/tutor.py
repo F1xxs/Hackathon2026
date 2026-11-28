@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from backend.services.llm import Option
+from backend.schemas.llm import Option
 
 
 class ErrorBody(BaseModel):

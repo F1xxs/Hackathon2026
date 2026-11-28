@@ -55,11 +55,6 @@ def _encode_header_value(name: str, value: str) -> str:
     if key == "authorization":
         scheme, _, token = value.partition(" ")
         return f"{scheme} {encode_token(token)}" if token else encode_token(value)
-    if key in ("cookie", "set-cookie"):
-        first, _, rest = value.partition(";")
-        name_part, _, raw = first.partition("=")
-        encoded = f"{name_part}={encode_token(raw)}"
-        return f"{encoded};{rest}" if rest else encoded
     return encode_token(value)
 
 
@@ -76,7 +71,7 @@ def _status_color(status: int) -> str:
 def middleware_note(request: Request, name: str, note: str) -> None:
     """Called from inside other middleware to make the chain visible in logs."""
     request_id = getattr(request.state, "request_id", "--------")
-    logger.info(f"{DIM}  [{request_id}] middleware {BLUE}{name}{RESET}{DIM}: {note}{RESET}")
+    logger.debug(f"{DIM}  [{request_id}] middleware {BLUE}{name}{RESET}{DIM}: {note}{RESET}")
 
 
 async def pretty_logging_middleware(
@@ -94,7 +89,7 @@ async def pretty_logging_middleware(
         f"{DIM} query={query!r}{RESET}"
     )
     for name, value in headers.items():
-        logger.info(f"{DIM}  [{request_id}] header  {name}: {value}{RESET}")
+        logger.debug(f"{DIM}  [{request_id}] header  {name}: {value}{RESET}")
 
     try:
         response = await call_next(request)
@@ -117,7 +112,7 @@ async def pretty_logging_middleware(
         f"{DIM} path_params={path_params!r} duration={duration_ms:.1f}ms{RESET}"
     )
     for name, value in response.headers.items():
-        logger.info(
+        logger.debug(
             f"{DIM}  [{request_id}] resp-header  {name}: "
             f"{_encode_header_value(name, value)}{RESET}"
         )

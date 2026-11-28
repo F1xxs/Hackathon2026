@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import App from '../App'
 import AuthPage from './AuthPage'
+import DeviceApproval from '../components/DeviceApproval'
 import { logout, restoreSession } from './api'
 import type { AuthSession } from './api'
 
@@ -10,7 +11,7 @@ export default function AuthRoot() {
   const [serviceError, setServiceError] = useState('')
   const [registeredEmail, setRegisteredEmail] = useState('')
   const [route, setRoute] = useState(() => window.location.hash.slice(1))
-  const returnRoute = useRef(/^\/(subject|chat)\//.test(route) ? route : '/')
+  const returnRoute = useRef(/^\/(subject|chat|connect)(\/|\?|$)/.test(route) ? route : '/')
 
   useLayoutEffect(() => {
     let theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
@@ -65,6 +66,10 @@ export default function AuthRoot() {
   }
 
   if (checking) return <main className="auth-loading"><p role="status">Opening your workspace…</p></main>
+  if (session && route.split('?')[0] === '/connect') {
+    const code = new URLSearchParams(route.split('?')[1] ?? '').get('code') ?? ''
+    return <DeviceApproval key={code} code={code} session={session} />
+  }
   if (session) return <App key={session.user.id} session={session} onSignOut={signOut} />
   const mode = route === '/register' ? 'register' : 'login'
   return <AuthPage key={mode} mode={mode} initialEmail={registeredEmail} notice={registeredEmail ? 'Your account is ready. Sign in to get started.' : ''} serviceError={serviceError} onLogin={signedIn} onRegistered={email => {

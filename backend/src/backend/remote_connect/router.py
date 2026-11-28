@@ -3,13 +3,15 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import anyio
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 from mcp import ClientSession
 from pydantic import ValidationError
 
 from backend.remote_connect.connection import RemoteConnection
-from backend.remote_connect.auth import CurrentUser, authenticate
-from backend.remote_connect.models import ConnectionInfo, RegisterConnection
+from backend.remote_connect.auth import CurrentUser, authenticate_user
+from backend.remote_connect.models import ConnectionInfo, ProjectInfo, RegisterConnection
+from backend.core.helpers import database
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.remote_connect.transport import websocket_transport
 from backend.api.accounts import CurrentUser as BrowserUser
@@ -21,8 +23,13 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
     router = APIRouter(prefix="/api/remote-connect", tags=["remote-connect"])
 
     @router.get("/projects")
-    async def list_projects(user: BrowserUser) -> list[ConnectionInfo]:
-        return registry.list_for(user["id"])
+    def list_projects(request: Request, user: BrowserUser) -> list[ProjectInfo]:
+        with database(request).connection() as conn:
+            rows = conn.execute(
+                "SELECT id,name,connected_at FROM remote_projects WHERE user_id=%s ORDER BY connected_at DESC,id",
+                (user["id"],),
+            ).fetchall()
+        return [ProjectInfo(**row, connected=registry.get_for(row["id"], user["id"]) is not None) for row in rows]
 
     @router.get("/connections")
     async def list_connections(user_id: CurrentUser) -> list[ConnectionInfo]:
@@ -31,13 +38,16 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
     @router.websocket("/connect")
     async def connect(websocket: WebSocket) -> None:
         try:
-            user_id = await authenticate(websocket)
+            user = await authenticate_user(websocket)
+            user_id = user["id"]
         except HTTPException:
             await websocket.close(code=1008)
             return
 
         await websocket.accept()
         connection_id = str(uuid4())
+        remote: RemoteConnection | None = None
+        reserved = False
         try:
             with anyio.fail_after(10):
                 data = await websocket.receive_text()
@@ -45,6 +55,24 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                 await websocket.close(code=1009)
                 return
             registration = RegisterConnection.model_validate_json(data)
+            connection_id = str(registration.project_id or connection_id)
+            if not registry.reserve(connection_id):
+                await websocket.close(code=1013, reason="Project is already connected")
+                return
+            reserved = True
+
+            def remember_project() -> bool:
+                with websocket.app.state.knowledge.database.connection() as conn:
+                    return conn.execute(
+                        """INSERT INTO remote_projects(id,user_id,device_id,name) VALUES (%s,%s,%s,%s)
+                        ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,device_id=EXCLUDED.device_id,connected_at=now()
+                        WHERE remote_projects.user_id=EXCLUDED.user_id RETURNING id""",
+                        (connection_id, user_id, user.get("device_id"), registration.name),
+                    ).fetchone() is not None
+
+            if not await run_in_threadpool(remember_project):
+                await websocket.close(code=1008, reason="Project belongs to another account")
+                return
             await websocket.send_json({"type": "connected", "connection_id": connection_id})
             async with (
                 websocket_transport(websocket) as (read, write, disconnected),
@@ -52,16 +80,33 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
             ):
                 with anyio.fail_after(10):
                     await session.initialize()
+                    definitions = await session.list_tools()
                 info = ConnectionInfo(
                     id=connection_id,
                     name=registration.name,
                     connected_at=datetime.now(UTC),
                 )
-                registry.add(RemoteConnection(info=info, user_id=user_id, session=session))
+                async def disconnect() -> None:
+                    await websocket.close(code=1008, reason="CLI access revoked")
+
+                remote = RemoteConnection(
+                    info=info, user_id=user_id, session=session, tools=definitions.tools,
+                    device_id=user.get("device_id"), expires_at=user["expires_at"], disconnect=disconnect,
+                )
+                registry.add(remote)
                 try:
-                    await disconnected.wait()
+                    while not disconnected.is_set():
+                        with anyio.move_on_after(15):
+                            await disconnected.wait()
+                        if disconnected.is_set():
+                            break
+                        try:
+                            await authenticate_user(websocket)
+                        except HTTPException:
+                            await disconnect()
+                            break
                 finally:
-                    registry.remove(connection_id)
+                    registry.remove(connection_id, remote)
         except WebSocketDisconnect:
             pass
         except (ValidationError, TimeoutError):
@@ -71,6 +116,9 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
             if websocket.client_state.name == "CONNECTED":
                 await websocket.close(code=1011)
         finally:
-            registry.remove(connection_id)
+            if reserved:
+                registry.release(connection_id)
+            if remote is not None:
+                registry.remove(connection_id, remote)
 
     return router

@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,6 +24,7 @@ from backend.core.request_logging import (
 from backend.core.security import authorize
 from backend.db.database import Database
 from backend.remote_connect.gateway import MCPGateway
+from backend.remote_connect.device_router import router as device_router
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.remote_connect.router import create_router
 from backend.services.embeddings import EmbeddingError, Embeddings
@@ -31,6 +32,7 @@ from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
 from backend.services.chat_completion import ChatCompletion
 from backend.services.project_tutor import ProjectTutor
+from backend.services.project_context import ProjectContext
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -59,32 +61,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-        settings.storage_dir.mkdir(parents=True, exist_ok=True)
-        database = Database(settings)
-        await run_in_threadpool(database.open)
-        if settings.create_test_teacher:
-            await run_in_threadpool(ensure_test_teacher, database, settings)
-        embeddings = Embeddings(settings)
-        worker = IndexWorker(database, embeddings, settings)
-        app.state.knowledge = KnowledgeService(database, embeddings, settings)
-        app.state.llm = LLM(settings)
-        completion = ChatCompletion(settings)
-        app.state.project_tutor = ProjectTutor(registry, completion)
-        app.state.tutor_worker = TutorWorker(database, app.state.llm)
-        if settings.worker_enabled:
-            worker.start()
-            app.state.tutor_worker.start()
-        try:
-            async with gateway.manager.run():
-                yield
-        finally:
+        async with AsyncExitStack() as resources:
+            settings.storage_dir.mkdir(parents=True, exist_ok=True)
+            database = Database(settings)
+            resources.callback(database.pool.close)
+            await run_in_threadpool(database.open)
+            if settings.create_test_teacher:
+                await run_in_threadpool(ensure_test_teacher, database, settings)
+            embeddings = Embeddings(settings)
+            resources.callback(embeddings.close)
+            app.state.knowledge = KnowledgeService(database, embeddings, settings)
+            app.state.llm = LLM(settings)
+            resources.callback(app.state.llm.close)
+            completion = ChatCompletion(settings)
+            resources.push_async_callback(completion.close)
+            app.state.project_tutor = ProjectTutor(registry, completion)
+            worker = IndexWorker(database, embeddings, settings)
+            app.state.tutor_worker = TutorWorker(database, app.state.llm)
             if settings.worker_enabled:
-                await run_in_threadpool(app.state.tutor_worker.close)
-                await run_in_threadpool(worker.close)
-            embeddings.close()
-            app.state.llm.close()
-            await completion.close()
-            database.pool.close()
+                worker.start()
+                resources.push_async_callback(run_in_threadpool, worker.close)
+                app.state.tutor_worker.start()
+                resources.push_async_callback(run_in_threadpool, app.state.tutor_worker.close)
+            await resources.enter_async_context(gateway.manager.run())
+            yield
 
     app = FastAPI(
         title="University Tutor API",
@@ -94,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.connections = registry
+    app.state.project_context = ProjectContext(registry)
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, exc: ApiError) -> JSONResponse:
@@ -225,6 +226,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(conversations_router)
     app.include_router(analytics_router)
     app.include_router(materials_router)
+    app.include_router(device_router)
     app.include_router(create_router(registry))
     app.mount("/api/remote-connect/mcp", gateway)
     return app

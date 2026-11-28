@@ -1,4 +1,4 @@
-import { apiRequest } from './client'
+import { apiRequest } from './http'
 import type { Page } from './types'
 
 export class ApiClient {

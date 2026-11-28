@@ -1,5 +1,6 @@
 """Student-owned conversations and durable, idempotent practice attempts."""
 
+import logging
 from typing import Annotated, Literal
 
 from anyio import from_thread
@@ -31,7 +32,10 @@ from backend.schemas.tutor import (
 )
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
-from backend.services.llm import LLM, GeneratedQuestion, Grade, TutorReply
+from backend.services.llm import LLM
+from backend.schemas.llm import GeneratedQuestion, Grade, TutorReply
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api",
@@ -45,6 +49,10 @@ router = APIRouter(
 class NewChat(Input):
     title: str = Field(default="New chat", min_length=1, max_length=200)
     connection_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class ReconnectProject(Input):
+    connection_id: str = Field(min_length=1, max_length=100)
 
 
 class NewMessage(Input):
@@ -310,14 +318,33 @@ def create_chat(
 ) -> dict:
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, "student")
-        if body.connection_id and request.app.state.connections.get_for(body.connection_id, user["id"]) is None:
-            raise ApiError(404, "not_found", "Connected project not found.")
+        if body.connection_id and not conn.execute(
+            "SELECT 1 FROM remote_projects WHERE id=%s AND user_id=%s", (body.connection_id, user["id"])
+        ).fetchone():
+            raise ApiError(404, "not_found", "Project not found.")
         row = conn.execute(
             "INSERT INTO chats(id,subject_id,user_id,title,connection_id) VALUES (%s,%s,%s,%s,%s) RETURNING id,subject_id,title,created_at,connection_id",
             (uid("chat"), subject_id, user["id"], body.title, body.connection_id),
         ).fetchone()
         assert row is not None
+        request.app.state.project_context.update(conn, row, user["id"])
         return row
+
+
+@router.patch("/chats/{chat_id}/project", response_model=Chat)
+def reconnect_project(chat_id: str, body: ReconnectProject, request: Request, user: CurrentUser) -> dict:
+    db = database(request)
+    with generation_lock(db, "chat:" + chat_id) as conn:
+        chat = owned_chat(conn, chat_id, user)
+        if not body.connection_id or not conn.execute(
+            "SELECT 1 FROM remote_projects WHERE id=%s AND user_id=%s", (body.connection_id, user["id"])
+        ).fetchone():
+            raise ApiError(404, "not_found", "Project not found.")
+        conn.execute("UPDATE chats SET connection_id=%s WHERE id=%s", (body.connection_id, chat_id))
+        chat["connection_id"] = body.connection_id
+        request.app.state.project_context.update(conn, chat, user["id"])
+        conn.commit()
+        return chat
 
 
 @router.get("/subjects/{subject_id}/chats", response_model=Page[Chat])
@@ -413,6 +440,8 @@ def send_message(
             try:
                 payload = context(conn, chat, request.app.state.knowledge)
                 if chat["connection_id"]:
+                    payload["project_events"] = request.app.state.project_context.update(conn, chat, user["id"])
+                    conn.commit()
                     result = from_thread.run(
                         request.app.state.project_tutor.reply,
                         chat["connection_id"], user["id"], payload,
@@ -420,6 +449,7 @@ def send_message(
                 else:
                     result = request.app.state.llm.complete("tutor", payload)
                 generated = TutorReply.model_validate(result)
+                request.app.state.project_context.update(conn, chat, user["id"])
                 test = None
                 if generated.question:
                     question = save_question(
@@ -437,6 +467,17 @@ def send_message(
                 )
                 conn.commit()
             except (ApiError, ValidationError) as exc:
+                logger.warning(
+                    "Tutor message failed request_id=%s chat_id=%s project_attached=%s error=%s",
+                    getattr(request.state, "request_id", "unknown"), chat_id,
+                    bool(chat["connection_id"]),
+                    exc.code if isinstance(exc, ApiError) else "response_schema_invalid",
+                )
+                if isinstance(exc, ValidationError):
+                    logger.warning(
+                        "Tutor response schema validation failed error_types=%s",
+                        [error["type"] for error in exc.errors(include_input=False, include_context=False)],
+                    )
                 if isinstance(exc, ApiError) and exc.code.startswith("project_"):
                     raise
                 status = (

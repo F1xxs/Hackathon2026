@@ -4,6 +4,7 @@ export interface Page<T> {
 }
 
 export interface Chat {
+  connection_id: string | null
   id: string
   subject_id: string
   title: string

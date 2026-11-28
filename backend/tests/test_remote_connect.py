@@ -4,6 +4,7 @@ import json
 import socket
 import tempfile
 import unittest
+from uuid import uuid4
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -75,9 +76,9 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
         self.server.should_exit = True
         await asyncio.wait_for(self.server_task, timeout=5)
 
-    async def start_cli(self, token: str | None = None, directory: Path | None = None) -> tuple[asyncio.Task, str]:
+    async def start_cli(self, token: str | None = None, directory: Path | None = None, project_id: str | None = None) -> tuple[asyncio.Task, str]:
         token = token or self.token
-        task = asyncio.create_task(run(directory or self.root, self.base, token))
+        task = asyncio.create_task(run(directory or self.root, self.base, token, project_id))
 
         async def stop_cli() -> None:
             task.cancel()
@@ -94,8 +95,9 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
                     "/api/remote-connect/connections",
                     headers={"Authorization": f"Bearer {token}"},
                 )
-                if response.json():
-                    return task, response.json()[0]["id"]
+                rows = [row for row in response.json() if project_id is None or row["id"] == project_id]
+                if rows:
+                    return task, rows[0]["id"]
                 await asyncio.sleep(0.01)
 
     async def test_mcp_round_trip_and_directory_confinement(self) -> None:
@@ -249,7 +251,7 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
         from backend.services.chat_completion import ChatCompletion
         from pydantic import SecretStr
 
-        task, connection_id = await self.start_cli()
+        task, connection_id = await self.start_cli(project_id=str(uuid4()))
         with self.app.state.knowledge.database.connection() as conn:
             conn.execute("UPDATE app_users SET role='teacher' WHERE email='other@example.edu'")
         async with httpx.AsyncClient(base_url=self.base, cookies={'session': self.other_token}, headers={
@@ -269,21 +271,23 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
             payload = json.loads(request.content)
             requests.append(payload)
             self.assertNotIn('response_format', payload)
-            self.assertEqual(payload['tool_choice'], 'required' if len(requests) == 1 else 'auto')
-            tools = {tool['function']['name'] for tool in payload['tools']}
-            self.assertEqual(tools, {'list_directory', 'read_file', 'search_files'})
-            if len(requests) == 1:
+            self.assertEqual(payload.get('tool_choice'), 'auto' if payload.get('tools') else None)
+            tools = {tool['function']['name'] for tool in payload.get('tools', [])}
+            context = json.loads(payload['messages'][1]['content'])
+            connected = context['project_events'][-1]['status'] == 'connected'
+            self.assertEqual(tools, {'list_directory', 'read_file', 'search_files'} if connected else set())
+            if payload['messages'][-1]['role'] == 'user' and context['conversation'][-1]['content'] in {'Explain example.py', 'Read after reconnect'}:
                 message = {'role': 'assistant', 'content': None, 'tool_calls': [
                     {'id': 'read_1', 'type': 'function', 'function': {'name': 'read_file', 'arguments': '{"path":"example.py"}'}}
                 ]}
-            else:
+            elif payload['messages'][-1]['role'] == 'tool':
                 tool_result = payload['messages'][-1]
                 self.assertEqual(tool_result['role'], 'tool')
                 self.assertEqual(tool_result['tool_call_id'], 'read_1')
                 self.assertIn("print('local context')", tool_result['content'])
-                message = {'role': 'assistant', 'content': json.dumps({
-                    'content': 'example.py prints local context.', 'question': None,
-                })}
+                message = {'role': 'assistant', 'content': 'example.py prints local context.'}
+            else:
+                message = {'role': 'assistant', 'content': json.dumps({'content': 'ok', 'question': None})}
             return httpx.Response(200, json={'choices': [{'message': message, 'finish_reason': 'stop'}]})
 
         completion.client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
@@ -314,12 +318,87 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
             messages = (await browser.get(endpoint)).json()['items']
             self.assertEqual(len(messages), 2)
             self.assertNotIn("print('local context')", json.dumps(messages))
+            for index in range(2):
+                simple = await browser.post(endpoint, json={'content': 'say ok', 'client_message_id': f'ok{index}'})
+                self.assertEqual(simple.status_code, 201, simple.text)
+                self.assertEqual(simple.json()['assistant_message']['content'], 'ok')
+                events = json.loads(requests[-1]['messages'][1]['content'])['project_events']
+                self.assertEqual([event['status'] for event in events], ['connected'])
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
-            offline = await browser.post(endpoint, json={'content': 'Read again', 'client_message_id': 'web2'})
-            self.assertEqual(offline.status_code, 409, offline.text)
-            self.assertEqual(offline.json()['error']['code'], 'project_disconnected')
+            for index in range(2):
+                offline = await browser.post(endpoint, json={'content': 'say ok', 'client_message_id': f'offline{index}'})
+                self.assertEqual(offline.status_code, 201, offline.text)
+                self.assertEqual(offline.json()['assistant_message']['content'], 'ok')
+                events = json.loads(requests[-1]['messages'][1]['content'])['project_events']
+                self.assertEqual([event['status'] for event in events], ['connected', 'disconnected'])
+            with self.app.state.knowledge.database.connection() as conn:
+                events = conn.execute('SELECT project_events FROM chats WHERE id=%s', (chat_id,)).fetchone()['project_events']
+                self.assertEqual([event['status'] for event in events], ['connected', 'disconnected'])
+            projects = (await browser.get('/api/remote-connect/projects')).json()
+            self.assertEqual(projects[0]['id'], connection_id)
+            self.assertFalse(projects[0]['connected'])
+            task, reconnected_id = await self.start_cli(project_id=connection_id)
+            self.assertEqual(reconnected_id, connection_id)
+            restored = await browser.post(endpoint, json={'content': 'Read after reconnect', 'client_message_id': 'restored'})
+            self.assertEqual(restored.status_code, 201, restored.text)
+            self.assertEqual(restored.json()['assistant_message']['content'], 'example.py prints local context.')
+            events = json.loads(requests[-1]['messages'][1]['content'])['project_events']
+            self.assertEqual([event['status'] for event in events], ['connected', 'disconnected', 'connected'])
+            self.assertEqual((await browser.get('/api/remote-connect/projects')).json()[0]['id'], connection_id)
+
+    async def test_device_token_connects_and_logout_revokes_live_access(self) -> None:
+        from cli.connection import RemoteClient
+
+        started = (await self.http.post('/api/remote-connect/device/start', json={'name': 'Test CLI'})).json()
+        async with httpx.AsyncClient(base_url=self.base, cookies={'session': self.token}, headers={
+            'Origin': 'http://testserver', 'X-CSRF-Token': self.csrf_token,
+        }) as browser:
+            approved = await browser.post('/api/remote-connect/device/approve', json={'user_code': started['user_code']})
+            self.assertEqual(approved.status_code, 204, approved.text)
+        result = (await self.http.post('/api/remote-connect/device/poll', json={'device_code': started['device_code']})).json()
+        token = result['token']
+        project_id = str(uuid4())
+        client = RemoteClient(self.base, token, {'id': project_id, 'name': 'Demo', 'directory': str(self.root)}, 'http://testserver')
+        task = asyncio.create_task(client.connect())
+
+        async def cleanup() -> None:
+            task.cancel()
+            with suppress(asyncio.CancelledError, ValueError):
+                await task
+
+        self.addAsyncCleanup(cleanup)
+        async with asyncio.timeout(5):
+            while self.app.state.connections.get_for(project_id, self.user_id) is None:
+                if task.done():
+                    await task
+                await asyncio.sleep(0.01)
+        response = await self.http.post('/api/remote-connect/device/logout', headers={'Authorization': 'Bearer ' + token})
+        self.assertEqual(response.status_code, 204, response.text)
+        self.assertIsNone(self.app.state.connections.get_for(project_id, self.user_id))
+        self.assertEqual((await self.http.get('/api/remote-connect/connections', headers={'Authorization': 'Bearer ' + token})).status_code, 401)
+        with self.assertRaises(ValueError):
+            await asyncio.wait_for(task, timeout=5)
+
+    async def test_project_identity_cannot_be_claimed_by_another_account(self) -> None:
+        task, project_id = await self.start_cli(project_id=str(uuid4()))
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        async with asyncio.timeout(5):
+            while self.app.state.connections.get_for(project_id, self.user_id) is not None:
+                await asyncio.sleep(0.01)
+        async with connect(self.base.replace('http', 'ws') + '/api/remote-connect/connect', additional_headers={
+            'Authorization': 'Bearer ' + self.other_token,
+        }) as websocket:
+            await websocket.send(json.dumps({'name': 'Imposter', 'project_id': project_id}))
+            from websockets.exceptions import ConnectionClosed
+            with self.assertRaises(ConnectionClosed):
+                await websocket.recv()
+        with self.app.state.knowledge.database.connection() as conn:
+            owner = conn.execute('SELECT user_id FROM remote_projects WHERE id=%s', (project_id,)).fetchone()['user_id']
+            self.assertEqual(owner, self.user_id)
 
     async def test_cli_login_uses_existing_account_sessions(self) -> None:
         from cli.auth import login
