@@ -45,11 +45,11 @@ function Sidebar({ chatsBySubject, activeId, search, onSearch, searchRef, onNavi
   const pinsExpanded = !collapsed.includes('pinned')
   return <>
     <div className="sidebar-brand">
-      <a href="#/" className="wordmark" aria-label="Folio home" onClick={onNavigate}><BrandMark /><span translate="no">folio</span></a>
+      <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
-    <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
+    <button type="button" className="new-chat" disabled={catalogLoading || subjects.length === 0} onClick={() => { window.location.hash = '/'; onNavigate() }}><Icon name="plus" />New study chat</button>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
@@ -252,8 +252,8 @@ function PracticeQuestionCard({ chatId, question, csrfToken }: { chatId: string;
 }
 
 function AssistantMessage({ chatId, message, csrfToken }: { chatId: string; message: Message; csrfToken: string }) {
-  return <article className="assistant-message" aria-label="Folio reply">
-    <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Folio</strong><span>Your study companion</span></div>
+  return <article className="assistant-message" aria-label="Lecly reply">
+    <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Your study companion</span></div>
     <div className="assistant-content">
       {message.content.split('\n').filter(Boolean).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
       {message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} />}
@@ -486,7 +486,7 @@ function App({ session, onSignOut }: { session: AuthSession; onSignOut: () => Pr
         <footer className="composer-area">
           {sendError && <p className="preview-notice chat-error" role="alert">{sendError}</p>}
           <form className="composer" onSubmit={handleSend}><label className="visually-hidden" htmlFor="message">Ask about {subject.name}</label><textarea ref={composerRef} id="message" name="message" rows={1} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.name}…`} value={draft} disabled={sending} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.name}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || sending}><Icon name="arrowUp" /></button></div></form>
-          <p className="composer-caption">{isTeacher ? 'Teacher preview. Tutor messages and practice tests are currently available to students.' : sending ? 'Folio is thinking…' : hasConversation ? 'Answers use the subject’s materials when relevant.' : `Answers use ${subject.name} materials shared by your teacher.`}</p>
+          <p className="composer-caption">{isTeacher ? 'Teacher preview. Tutor messages and practice tests are currently available to students.' : sending ? 'Lecly is thinking…' : hasConversation ? 'Answers use the subject’s materials when relevant.' : `Answers use ${subject.name} materials shared by your teacher.`}</p>
         </footer>
       </>}
       {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}

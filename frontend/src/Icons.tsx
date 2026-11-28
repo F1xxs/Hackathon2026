@@ -1,5 +1,3 @@
-import upperFold from './assets/figma/af3e8.svg'
-import lowerFold from './assets/figma/fa9cf.svg'
 import book from './assets/figma/59f79.svg'
 import bookCard from './assets/figma/f78e0.svg'
 import bookActivity from './assets/figma/8ceca.svg'
@@ -44,8 +42,5 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true">
-    <span className="upper-fold" style={{ width: 18.5504, height: 12.5, maskImage: `url("${upperFold}")` }} />
-    <span className="lower-fold" style={{ width: 22.5, height: 16.6667, maskImage: `url("${lowerFold}")` }} />
-  </span>
+  return <span className="brand-mark" aria-hidden="true" style={{ maskImage: 'url("/lecly.svg")' }} />
 }
