@@ -1,0 +1,14 @@
+{
+  "users": [
+    {"id":"teacher_001","email":"teacher@university.example","display_name":"Dr. Taylor","role":"teacher","password_env":"SEED_TEACHER_PASSWORD"},
+    {"id":"student_001","email":"student@university.example","display_name":"Alex Student","role":"student","password_env":"SEED_STUDENT_PASSWORD"}
+  ],
+  "subjects": [
+    {"id":"sub_math","name":"Calculus I","teacher_id":"teacher_001","collection":"sub_math"}
+  ],
+  "memberships": [
+    {"subject_id":"sub_math","user_id":"student_001"}
+  ],
+  "topics": [],
+  "questions": []
+}

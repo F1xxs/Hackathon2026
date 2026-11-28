@@ -1,4 +1,4 @@
-# Teacher dashboard API specification
+# Authentication, tutor chat, and teacher dashboard API specification
 
 Status: proposed API contract for the MVP. These endpoints are not yet implemented.
 
@@ -12,11 +12,11 @@ The dashboard covers five areas:
 
 ## Access and common conventions
 
-The teacher dashboard requests aggregated data with `GET` endpoints. Student chat messages and test answers supply the underlying data through separate student endpoints, outside this specification.
+The teacher dashboard requests aggregated data with `GET` endpoints. Student chat messages and test answers supply the underlying data through the student endpoints defined below.
 
-All endpoints require authentication. The backend verifies that the authenticated teacher manages the requested subject. Default dashboard responses contain aggregates and paraphrased questions, not student names or raw conversations.
+All endpoints except registration, login, and the existing health endpoint require authentication. For dashboard endpoints, the backend verifies that the authenticated teacher manages the requested subject. Default dashboard responses contain aggregates and paraphrased questions, not student names or raw conversations.
 
-All endpoints accept these required period filters:
+All dashboard and analytics endpoints accept these required period filters (authentication and chat endpoints do not):
 
 ```text
 ?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z
@@ -29,7 +29,7 @@ All endpoints accept these required period filters:
 - IDs are opaque strings. Topic IDs stay stable even if AI updates their names.
 - Example values below are illustrative.
 
-Each response uses this wrapper:
+Each dashboard and analytics response uses this wrapper. Authentication and chat responses use their own shapes below:
 
 ```json
 {
@@ -56,6 +56,357 @@ Each response uses this wrapper:
 | Student activity and prompts | `GET /api/subjects/{subject_id}/analytics/activity` |
 | AI teaching summary | `GET /api/subjects/{subject_id}/analytics/insights` |
 | Combined initial dashboard | `GET /api/subjects/{subject_id}/dashboard` |
+
+## Authentication and authorization
+
+MVP design choice: email/password login with a server-side session, carried by an opaque `session` cookie. Accounts have the role `student` or `teacher`; teacher is the subject administrator for this MVP. University SSO and a global administrator role are outside the initial scope.
+
+| Method | Endpoint | Access and purpose |
+| --- | --- | --- |
+| POST | `/api/auth/register` | Public; create a student account |
+| POST | `/api/auth/login` | Public; authenticate and create a session |
+| GET | `/api/auth/me` | Authenticated; current user and session information |
+| POST | `/api/auth/logout` | Authenticated; revoke the current session |
+| GET | `/api/subjects` | Authenticated; list enrolled subjects or subjects the teacher manages |
+
+### Register
+
+```http
+POST /api/auth/register
+```
+
+```json
+{
+  "email": "student@university.example",
+  "password": "example-password-not-a-real-secret",
+  "display_name": "Alex Student"
+}
+```
+
+Response: `201 Created`.
+
+```json
+{
+  "user": {
+    "id": "user_123",
+    "email": "student@university.example",
+    "display_name": "Alex Student",
+    "role": "student"
+  }
+}
+```
+
+Registration does not log the user in or enroll them in a subject. Reject a client-supplied `role` field. Teacher accounts and subject memberships are provisioned by trusted setup/seed data for the hackathon; public teacher creation and enrollment management are outside this contract. Store password hashes, never plaintext passwords, and never include passwords or hashes in responses or logs.
+
+### Login and current user
+
+```http
+POST /api/auth/login
+```
+
+```json
+{
+  "email": "student@university.example",
+  "password": "example-password-not-a-real-secret"
+}
+```
+
+Response: `200 OK`, with a new session cookie and this body:
+
+```json
+{
+  "user": {
+    "id": "user_123",
+    "email": "student@university.example",
+    "display_name": "Alex Student",
+    "role": "student"
+  },
+  "session": {
+    "expires_at": "2026-11-29T12:00:00Z",
+    "csrf_token": "opaque-session-bound-csrf-token"
+  }
+}
+```
+
+`GET /api/auth/me` returns the same body shape for the current session. Set authenticated responses to `Cache-Control: no-store`. Invalid credentials return `401` with the same generic message whether the email or password was incorrect.
+
+- Use an `HttpOnly`, `SameSite=Lax`, `Path=/` session cookie, with `Secure` in HTTPS environments. Local HTTP development may omit `Secure`.
+- Use a fixed 24-hour session lifetime for the MVP, enforced server-side. There is no refresh endpoint; expired sessions require login again.
+- Replace the session identifier on login. Frontend JavaScript must not read or store it.
+- Require the session-bound token in `X-CSRF-Token` for authenticated mutations. Validate the request origin for mutations, including login and registration. Keep frontend and API on the same origin through the existing proxy.
+- Rate-limit login and registration attempts; return `429` when exceeded.
+
+### Logout
+
+```http
+POST /api/auth/logout
+X-CSRF-Token: opaque-session-bound-csrf-token
+```
+
+No request body. Revoke the session server-side, expire the cookie, and return `204 No Content`.
+
+### Available subjects
+
+```http
+GET /api/subjects
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "sub_math",
+      "name": "Calculus I",
+      "teacher": {
+        "id": "teacher_001",
+        "display_name": "Dr. Taylor"
+      }
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+Supports `limit` (default 20) and an optional opaque `cursor`.
+
+### Authorization rules
+
+- Derive the user ID and role from the authenticated session, never from a request body.
+- Students may create chats only in subjects they are enrolled in and may read or modify only their own chats, messages, and test attempts.
+- Teachers may access analytics only for subjects they manage. Teacher access does not grant access to individual student conversations.
+- Validate subject membership and resource ownership on every request, including nested message, test, and attempt lookups.
+- Return `401` for a missing or expired session, `403` for a disallowed role or invalid CSRF token, and `404` for resources outside the caller's accessible scope.
+
+## LLM tutor and student chat endpoints
+
+The frontend calls the application backend, never the LLM provider directly. Provider credentials, tutoring instructions, grading rubrics, and answer keys remain server-side. The backend supplies the saved conversation and only materials belonging to that chat's subject. Clients cannot submit system messages, override roles, or choose arbitrary provider credentials.
+
+MVP responses use ordinary JSON, without streaming. The tutor guides students with explanations, hints, and practice instead of simply completing assignments. Topic classification and question clustering run after messages are saved and do not block tutor responses.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/subjects/{subject_id}/chats` | Create a student-owned chat |
+| GET | `/api/subjects/{subject_id}/chats` | List the current student's chats |
+| GET | `/api/chats/{chat_id}/messages` | Retrieve saved conversation history |
+| POST | `/api/chats/{chat_id}/messages` | Save a student prompt and request a tutor reply |
+| POST | `/api/chats/{chat_id}/tests` | Request a practice question from materials or AI |
+| GET | `/api/chats/{chat_id}/tests/{test_id}` | Retrieve a presented question and the student's attempts |
+| POST | `/api/chats/{chat_id}/tests/{test_id}/attempts` | Submit and grade an answer |
+
+All endpoints in this table require a student session and the ownership checks above.
+
+### Create and list chats
+
+```http
+POST /api/subjects/sub_math/chats
+```
+
+```json
+{
+  "title": "Understanding derivatives"
+}
+```
+
+`title` is optional; default to `New chat`. Response: `201 Created`.
+
+```json
+{
+  "id": "chat_123",
+  "subject_id": "sub_math",
+  "title": "Understanding derivatives",
+  "created_at": "2026-11-28T10:00:00Z"
+}
+```
+
+`GET /api/subjects/sub_math/chats` returns `{ "items": [], "next_cursor": null }`, with chat objects of the shape above. Support `limit` (default 20) and `cursor`; order by most recent activity, with a stable ID tie-breaker.
+
+### Send a prompt to the tutor
+
+```http
+POST /api/chats/chat_123/messages
+```
+
+```json
+{
+  "content": "How do I differentiate x squared?",
+  "client_message_id": "c9746aad-e685-46ac-a8d2-1523879230ef"
+}
+```
+
+Response: `201 Created` when the response has been saved.
+
+```json
+{
+  "user_message": {
+    "id": "msg_001",
+    "role": "user",
+    "content": "How do I differentiate x squared?",
+    "created_at": "2026-11-28T10:01:00Z",
+    "test": null
+  },
+  "assistant_message": {
+    "id": "msg_002",
+    "role": "assistant",
+    "content": "Let's apply the power rule together. For x raised to n, the derivative is n times x raised to n−1. What happens when you substitute n = 2?",
+    "created_at": "2026-11-28T10:01:02Z",
+    "test": null
+  },
+  "response_status": "completed",
+  "analytics_status": "pending"
+}
+```
+
+- Accept non-empty `content` and require `client_message_id`. This identifier deduplicates a logical prompt within the chat.
+- Replaying the same ID and content returns the saved result with `200`; changed content under the same ID returns `409`.
+- Persist the student message before calling the LLM. A provider failure returns `502` (or `504` for timeout) with its saved `user_message_id` in the error details. Retrying the same request may retry the failed generation, but must not duplicate the prompt or completed assistant reply.
+- Serialize generation within each chat. A duplicate request still in progress or a new request while generation is active returns `409` with code `generation_in_progress`.
+- `analytics_status` is `pending`, `completed`, or `failed`; analytics failure does not discard the conversation.
+- A tutor may offer a practice question automatically. In that case `assistant_message.test` contains the same public question object shown below, rather than `null`.
+
+### Conversation history
+
+```http
+GET /api/chats/chat_123/messages?limit=50
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "msg_001",
+      "role": "user",
+      "content": "How do I differentiate x squared?",
+      "created_at": "2026-11-28T10:01:00Z",
+      "test": null
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+Return messages in chronological order; `cursor` continues after the last returned message. The endpoint excludes internal system messages. Saved assistant messages include their public test object when applicable, so tests survive a page reload.
+
+### Request a practice question
+
+```http
+POST /api/chats/chat_123/tests
+```
+
+```json
+{
+  "client_request_id": "b2460b26-aafa-4341-aa14-fd3a446f599e",
+  "topic_id": "topic_derivatives",
+  "source_preference": "auto"
+}
+```
+
+`topic_id` is optional; infer it from the conversation when omitted. If supplied, it must belong to the chat's subject. `source_preference` is `auto`, `course_material`, or `ai_generated`. `auto` prefers a suitable existing material question and falls back to AI generation; `course_material` returns `404` with code `question_unavailable` if no suitable question exists.
+
+Response: `201 Created`. The response is the public question object:
+
+```json
+{
+  "test_id": "test_001",
+  "question_id": "question_001",
+  "question_version": 1,
+  "topic_id": "topic_derivatives",
+  "question_text": "What is the derivative of x²?",
+  "answer_type": "single_choice",
+  "options": [
+    { "id": "option_a", "text": "x" },
+    { "id": "option_b", "text": "2x" },
+    { "id": "option_c", "text": "x²" }
+  ],
+  "source": {
+    "type": "course_material",
+    "material_id": "material_001",
+    "title": "Week 3 exercises"
+  },
+  "presented_at": "2026-11-28T10:02:00Z"
+}
+```
+
+- MVP answer types are `single_choice` and `free_text`; free-text questions have `options: []`.
+- `test_id` identifies the presentation in this chat; `question_id` and `question_version` identify the underlying question for analytics across students and chats.
+- Save the presentation and an assistant message containing it atomically. For the MVP, `presented_at` means the question became available in the saved chat, not proof that the student viewed it.
+- Never include the correct option, answer key, or grading rubric in the public question object.
+- Deduplicate `client_request_id` within the chat: replay returns `200`, changed payload returns `409`. A failure must not leave duplicate presentations on retry. Apply the same per-chat generation lock as message generation.
+- Material question ingestion is outside this contract. Only stored, usable questions from the subject's materials may be selected; generated questions and their grading criteria must be stored before presentation.
+
+### Submit a test answer
+
+```http
+POST /api/chats/chat_123/tests/test_001/attempts
+```
+
+```json
+{
+  "client_attempt_id": "97e98225-5bde-4f4a-86c1-d4f5a99506d1",
+  "answer": {
+    "selected_option_id": "option_b"
+  }
+}
+```
+
+For `free_text`, submit `answer: { "text": "The derivative is 2x." }` instead. Accept exactly the field matching the question type. Reject unknown option IDs and empty answers.
+
+Response: `201 Created`.
+
+```json
+{
+  "attempt_id": "attempt_001",
+  "test_id": "test_001",
+  "question_id": "question_001",
+  "question_version": 1,
+  "attempt_number": 1,
+  "submitted_at": "2026-11-28T10:03:00Z",
+  "grading_status": "completed",
+  "result": "correct",
+  "grading_method": "answer_key",
+  "feedback": "Correct. You multiplied by the exponent and reduced the exponent by one."
+}
+```
+
+- `result` is `correct`, `incorrect`, or `partially_correct`; it is `null` while grading is pending or failed. Such attempts count as ungraded, not incorrect.
+- `grading_status` is `pending`, `completed`, or `failed`. Use deterministic answer-key grading for single-choice questions and stored rubrics for AI grading of free text.
+- Save the answer before grading. If grading cannot finish, return `202 Accepted` with the saved attempt, `result: null`, and `feedback: null`; expose subsequent status through the test detail endpoint. Failed grading must remain visible as `failed` if recovery is unsuccessful.
+- Deduplicate `client_attempt_id` within the test. Replaying it returns the existing attempt with `200`; changed answer content under that ID returns `409`. A deliberate retry uses a new ID.
+- Assign `attempt_number` server-side across the student's attempts for the same question version in that subject, including presentations in other chats. This preserves first-attempt analytics.
+- Structured answers do not increase prompt counts. They do contribute to activity and test metrics.
+- Grade and produce learning feedback server-side; never accept client-provided correctness or scores.
+
+`GET /api/chats/{chat_id}/tests/{test_id}` returns:
+
+```json
+{
+  "test": {},
+  "attempts": []
+}
+```
+
+Here `test` is the full public question object above, and `attempts` contains this presentation's saved attempt objects in submission order. The empty values are structural placeholders. Students can use this endpoint to recover after reloads or check pending grading.
+
+### Internal LLM work
+
+Topic discovery, question clustering, grading, and teacher summary generation are backend responsibilities. They do not need publicly callable `/llm/classify` or `/llm/summarize` endpoints. The dashboard reads saved outputs through the analytics endpoints. Generating a summary must not block the other dashboard metrics.
+
+### Error format
+
+All endpoints use this error envelope rather than the analytics wrapper:
+
+```json
+{
+  "error": {
+    "code": "llm_unavailable",
+    "message": "The tutor is temporarily unavailable. Retry this request.",
+    "details": {
+      "user_message_id": "msg_001"
+    }
+  }
+}
+```
+
+Use `details: {}` when no additional details are needed. Common statuses are `401` (unauthenticated), `403` (forbidden), `404` (unavailable resource), `409` (conflict), `422` (invalid input), `429` (rate limit), `502` (provider failure), and `504` (provider timeout). Do not expose provider secrets or internal prompts in errors. Success responses for creation use `201`, reads use `200`, and logout uses `204`, except where specified above.
 
 ## 1. Most asked topics
 

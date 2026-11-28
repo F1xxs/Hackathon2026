@@ -1,0 +1,74 @@
+CREATE TABLE IF NOT EXISTS app_users (
+    id text PRIMARY KEY, email text NOT NULL UNIQUE, password_hash text NOT NULL,
+    display_name text NOT NULL, role text NOT NULL CHECK (role IN ('student','teacher'))
+);
+CREATE TABLE IF NOT EXISTS app_sessions (
+    token_hash text PRIMARY KEY, user_id text NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    csrf_token text NOT NULL, expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_limits (
+    key text PRIMARY KEY, attempts integer NOT NULL, resets_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS subjects (
+    id text PRIMARY KEY, name text NOT NULL, teacher_id text NOT NULL REFERENCES app_users(id),
+    collection text NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS memberships (
+    subject_id text REFERENCES subjects(id) ON DELETE CASCADE,
+    user_id text REFERENCES app_users(id) ON DELETE CASCADE, PRIMARY KEY(subject_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS chats (
+    id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id),
+    user_id text NOT NULL REFERENCES app_users(id), title text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS topics (
+    id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id), name text NOT NULL,
+    UNIQUE(subject_id,name)
+);
+CREATE TABLE IF NOT EXISTS question_clusters (
+    id text PRIMARY KEY, topic_id text NOT NULL REFERENCES topics(id),
+    representative_question text NOT NULL, UNIQUE(topic_id,representative_question)
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id text PRIMARY KEY, chat_id text NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role text NOT NULL CHECK(role IN ('user','assistant')), content text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    client_message_id text, reply_to text UNIQUE REFERENCES chat_messages(id),
+    analytics_status text NOT NULL DEFAULT 'pending', topic_id text REFERENCES topics(id),
+    cluster_id text REFERENCES question_clusters(id), test jsonb,
+    UNIQUE(chat_id,client_message_id)
+);
+CREATE TABLE IF NOT EXISTS practice_questions (
+    id text NOT NULL, version integer NOT NULL DEFAULT 1,
+    subject_id text NOT NULL REFERENCES subjects(id), topic_id text NOT NULL REFERENCES topics(id),
+    public jsonb NOT NULL, answer_key text, rubric text NOT NULL DEFAULT '',
+    PRIMARY KEY(id,version)
+);
+CREATE TABLE IF NOT EXISTS test_presentations (
+    id text PRIMARY KEY, chat_id text NOT NULL REFERENCES chats(id),
+    question_id text NOT NULL, question_version integer NOT NULL,
+    client_request_id text, request jsonb NOT NULL,
+    presented_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    FOREIGN KEY(question_id,question_version) REFERENCES practice_questions(id,version),
+    UNIQUE(chat_id,client_request_id)
+);
+CREATE TABLE IF NOT EXISTS test_attempts (
+    id text PRIMARY KEY, test_id text NOT NULL REFERENCES test_presentations(id),
+    user_id text NOT NULL REFERENCES app_users(id), question_id text NOT NULL, question_version integer NOT NULL,
+    client_attempt_id text NOT NULL, answer jsonb NOT NULL, attempt_number integer NOT NULL,
+    submitted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    grading_status text NOT NULL DEFAULT 'pending', result text, grading_method text NOT NULL, feedback text,
+    UNIQUE(test_id,client_attempt_id), UNIQUE(user_id,question_id,question_version,attempt_number)
+);
+CREATE TABLE IF NOT EXISTS teaching_insights (
+    subject_id text NOT NULL REFERENCES subjects(id), period_from timestamptz NOT NULL,
+    period_to timestamptz NOT NULL, status text NOT NULL DEFAULT 'pending', data jsonb,
+    generated_at timestamptz, evidence_updated_at timestamptz,
+    PRIMARY KEY(subject_id,period_from,period_to)
+);
+CREATE INDEX IF NOT EXISTS chats_owner ON chats(user_id,subject_id,updated_at);
+CREATE INDEX IF NOT EXISTS messages_chat ON chat_messages(chat_id,created_at,id);
+CREATE INDEX IF NOT EXISTS messages_pending ON chat_messages(analytics_status) WHERE role='user';
+CREATE INDEX IF NOT EXISTS attempts_pending ON test_attempts(grading_status);
+CREATE INDEX IF NOT EXISTS presentations_question ON test_presentations(question_id,question_version,presented_at);

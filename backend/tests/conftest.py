@@ -7,12 +7,13 @@ from uuid import uuid4
 import httpx
 import psycopg
 import pytest
-from backend.config import Settings
-from backend.embeddings import Embeddings
-from backend.main import create_app
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+
+from backend.config import Settings
+from backend.embeddings import Embeddings
+from backend.main import create_app
 
 ADMIN = {"Authorization": "Bearer " + "a" * 32}
 AGENT = {"Authorization": "Bearer " + "b" * 32}
@@ -46,6 +47,7 @@ def settings(tmp_path: Path) -> Iterator[Settings]:
             chunk_size=200,
             chunk_overlap=30,
             worker_enabled=False,
+            allowed_origins=["http://testserver"],
             max_file_bytes=4096,
             max_request_bytes=16384,
             max_files_per_request=5,
