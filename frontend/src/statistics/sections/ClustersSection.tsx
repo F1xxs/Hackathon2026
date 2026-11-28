@@ -52,7 +52,7 @@ export function ClustersSection({ query, initialPage, topics }: ClustersSectionP
       {list.hasMore && list.status !== 'loading' && (
         <button
           type="button"
-          className="stats-button"
+          className="manage-subject-button stats-more"
           onClick={list.loadMore}
           disabled={list.status === 'loadingMore'}
         >
