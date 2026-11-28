@@ -24,13 +24,19 @@ Use the theme button in the top-right corner to switch between light and dark
 themes; the choice is saved in this browser. Open general Settings from the
 profile at the bottom of the sidebar. Each theme has five
 editable base colors in `frontend/src/index.css`; supporting shades derive from
-those values. Account settings are a placeholder for future login and
-account management.
+those values.
+
+The login (`#/login`) and registration (`#/register`) pages use the backend's
+`/api/auth` endpoints. Registration creates a student account and returns to
+sign-in. Existing sessions are restored through `/api/auth/me`; Settings shows
+the current user's details and provides sign-out. The session cookie is HttpOnly,
+and the CSRF token stays in memory. Passwords are never saved in browser storage.
+Run the backend and database for authentication to work.
 
 The subject catalog, materials, and sample answer currently come from
 `frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
-reload. AI replies, activity generation, authentication, and student-facing
-subject/material APIs are not connected. Do not expose the backend's privileged
+reload. AI replies, activity generation, and student-facing
+subject/material APIs are not connected to this workspace yet. Do not expose the backend's privileged
 API keys in browser code. Fonts and Figma SVG assets are bundled locally.
 Backend files are grouped by responsibility:
 

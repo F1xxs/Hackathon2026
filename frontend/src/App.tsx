@@ -3,6 +3,7 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from '
 import { BrandMark, Icon } from './Icons'
 import { activities, initialChats, subjects } from './study-data'
 import type { Activity, Chat, Message, Subject } from './study-data'
+import type { User } from './auth/api'
 import './App.css'
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -25,11 +26,13 @@ function keepFocusInDialog(event: ReactKeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings }: {
+function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user }: {
   chats: Chat[]; activeId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
+  user: User
 }) {
   const treeId = useId()
+  const initials = user.display_name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase()
   const [collapsed, setCollapsed] = useState<string[]>([])
   const query = search.trim().toLowerCase()
   const groups = subjects.map(subject => ({ subject, chats: chats.filter(chat => chat.subjectId === subject.id && `${subject.title} ${chat.title}`.toLowerCase().includes(query)) }))
@@ -53,7 +56,7 @@ function Sidebar({ chats, activeId, search, onSearch, searchRef, onNavigate, onC
       })}
       {query && groups.every(group => group.chats.length === 0) && <p className="search-empty">No chats match “{search}”. Try a subject name.</p>}
     </nav>
-    <button type="button" className="account" onClick={onSettings} aria-haspopup="dialog"><span className="avatar">JD</span><span className="account-info"><strong>Jamie Davis</strong><span>Settings</span></span></button>
+    <button type="button" className="account" onClick={onSettings} aria-haspopup="dialog"><span className="avatar">{initials}</span><span className="account-info"><strong>{user.display_name}</strong><span>Settings</span></span></button>
   </>
 }
 
@@ -67,14 +70,25 @@ function initialTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function UserSettings({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
+function UserSettings({ dialogRef, user, onSignOut }: { dialogRef: RefObject<HTMLDialogElement | null>; user: User; onSignOut: () => Promise<void> }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  async function signOut() {
+    setPending(true)
+    setError('')
+    try { await onSignOut() } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to sign out. Please try again.')
+      setPending(false)
+    }
+  }
   return <dialog ref={dialogRef} className="settings-dialog" aria-labelledby="settings-title" onKeyDown={keepFocusInDialog} onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close() }}>
     <div className="settings-panel">
       <div className="dialog-top"><h2 id="settings-title">Settings</h2><button type="button" className="text-button" onClick={() => dialogRef.current?.close()}>Close</button></div>
       <section className="settings-content" aria-labelledby="account-settings-title">
         <h3 id="account-settings-title">Account</h3>
-        <dl className="account-details"><div><dt>Name</dt><dd>Jamie Davis</dd></div><div><dt>Workspace</dt><dd>Demo workspace</dd></div></dl>
-        <p>Login and account management will be available here.</p>
+        <dl className="account-details"><div><dt>Name</dt><dd>{user.display_name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Role</dt><dd>{user.role === 'teacher' ? 'Teacher' : 'Student'}</dd></div></dl>
+        {error && <p className="auth-error-summary" role="alert">{error}</p>}
+        <button type="button" className="auth-submit settings-signout" disabled={pending} onClick={signOut}>{pending ? 'Signing out…' : 'Sign out'}</button>
       </section>
     </div>
   </dialog>
@@ -121,7 +135,7 @@ function AssistantMessage({ message }: { message: Message }) {
   </article>
 }
 
-function App() {
+function App({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const settingsRef = useRef<HTMLDialogElement>(null)
   const [chats, setChats] = useState(initialChats)
@@ -197,7 +211,7 @@ function App() {
   }
 
   const closeSidebar = () => mobileSidebarRef.current?.close()
-  const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal() }
+  const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), user }
 
   return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to main content</a>
@@ -232,7 +246,7 @@ function App() {
       </>}
       {subject && activity && <MaterialPicker key={`${subject.id}-${typeof activity === 'string' ? activity : activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
     </main>
-    <UserSettings dialogRef={settingsRef} />
+    <UserSettings dialogRef={settingsRef} user={user} onSignOut={onSignOut} />
   </div>
 }
 

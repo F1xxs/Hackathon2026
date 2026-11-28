@@ -11,6 +11,7 @@
   --color-text: #243b36;
   --color-border: #d5dfd8;
   --color-accent: #17685c;
+  --color-error: #a52c36;
 
   /* Supporting shades are derived from the five theme colors. */
   --color-muted: color-mix(in srgb, var(--color-text) 72%, var(--color-background));
@@ -36,6 +37,7 @@
   --color-text: #e4eee8;
   --color-border: #435c50;
   --color-accent: #8ad4b9;
+  --color-error: #ffb0b8;
   color-scheme: dark;
 }
 
