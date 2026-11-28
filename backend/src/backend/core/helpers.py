@@ -2,7 +2,7 @@
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -65,7 +65,7 @@ def paginate(items: list[dict], limit: int, cursor: str | None, scope: str) -> d
 
 
 @contextmanager
-def generation_lock(db: Database, key: str) -> Iterator[Connection[DictRow]]:
+def generation_lock(db: Database, key: str) -> Generator[Connection[DictRow], None, None]:
     # A session advisory lock spans commits and provider calls. It is released
     # on connection loss, so a crashed process cannot permanently block a chat.
     with db.connection() as conn:

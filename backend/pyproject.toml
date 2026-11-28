@@ -1,29 +1,46 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "FastAPI backend for the hackathon project"
+description = "FastAPI backend and local connection CLI for the hackathon project"
 readme = "README.md"
 authors = [
     { name = "F1xx", email = "mishaf1x.ol@gmail.com" }
 ]
-requires-python = ">=3.12"
+requires-python = "==3.12.*"
 dependencies = [
+    "anyio>=4.5",
     "fastapi>=0.165.0",
     "httpx>=0.28",
+    "mcp>=1.30,<2",
     "psycopg[binary,pool]>=3.2",
     "pydantic-settings>=2.7",
     "pypdf>=6",
     "python-docx>=1.1",
     "python-multipart>=0.0.20",
     "uvicorn[standard]>=0.54.0",
+    "websockets>=15,<18",
 ]
+
+[project.scripts]
+remote-connect = "cli.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = ["backend", "cli"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["F401", "F841"]
+
+[tool.ty.src]
+include = ["src"]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.11",
+    "ruff>=0.17.5,<0.18",
+    "ty>=0.0.104,<0.0.105",
 ]

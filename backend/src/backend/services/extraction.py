@@ -65,7 +65,7 @@ def extract_pages(path: Path, filename: str, max_chars: int) -> Iterator[TextChu
         with ZipFile(path) as archive:
             if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
                 raise ValueError("DOCX expanded content exceeds 100 MiB")
-        document = DocxDocument(path)
+        document = DocxDocument(str(path))
         parts: list[str] = []
         for block in document.iter_inner_content():
             if isinstance(block, Paragraph):

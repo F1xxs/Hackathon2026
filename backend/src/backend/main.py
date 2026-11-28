@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -17,6 +17,9 @@ from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.core.security import authorize
 from backend.db.database import Database
+from backend.remote_connect.gateway import MCPGateway
+from backend.remote_connect.registry import ConnectionRegistry
+from backend.remote_connect.router import create_router
 from backend.services.embeddings import EmbeddingError, Embeddings
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
@@ -26,9 +29,11 @@ from backend.workers.tutor import TutorWorker
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    registry = ConnectionRegistry()
+    gateway = MCPGateway(registry)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         settings.storage_dir.mkdir(parents=True, exist_ok=True)
         database = Database(settings)
         await run_in_threadpool(database.open)
@@ -41,7 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             worker.start()
             app.state.tutor_worker.start()
         try:
-            yield
+            async with gateway.manager.run():
+                yield
         finally:
             if settings.worker_enabled:
                 await run_in_threadpool(app.state.tutor_worker.close)
@@ -161,6 +167,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_router)
     app.include_router(conversations_router)
     app.include_router(analytics_router)
+    app.include_router(create_router(registry))
+    app.mount("/api/remote-connect/mcp", gateway)
     return app
 
 

@@ -1,8 +1,8 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from psycopg import Connection
+from psycopg import Connection, sql
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
@@ -22,7 +22,7 @@ class Database:
         )
 
     @contextmanager
-    def connection(self) -> Iterator[Connection[DictRow]]:
+    def connection(self) -> Generator[Connection[DictRow], None, None]:
         with self.pool.connection() as conn:
             yield conn
 
@@ -38,7 +38,7 @@ class Database:
         with self.connection() as conn:
             # Serialize schema creation across API processes.
             conn.execute("SELECT pg_advisory_xact_lock(7182401)")
-            conn.execute(Path(__file__).with_name("schema.sql").read_text())
+            conn.execute(Path(__file__).with_name("schema.sql").read_bytes())
             conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS knowledge_config (id integer PRIMARY KEY, identity text NOT NULL)"
@@ -78,17 +78,17 @@ class Database:
                     UNIQUE (collection, url)
                 )
             """)
-            conn.execute(f"""
+            conn.execute(sql.SQL("""
                 CREATE TABLE IF NOT EXISTS chunks (
                     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                     document_id uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
                     ordinal integer NOT NULL,
                     text text NOT NULL,
                     page integer,
-                    embedding vector({self.settings.embedding_dimensions}) NOT NULL,
+                    embedding vector({dimensions}) NOT NULL,
                     UNIQUE (document_id, ordinal)
                 )
-            """)
+            """).format(dimensions=sql.Literal(self.settings.embedding_dimensions)))
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS documents_collection_id ON documents(collection, id)"
             )

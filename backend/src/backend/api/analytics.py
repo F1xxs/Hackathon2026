@@ -330,7 +330,7 @@ def insights_data(conn: Connection[DictRow], subject_id: str, p: Period) -> dict
         ON CONFLICT DO NOTHING""",
         (subject_id, p.start, p.end),
     )
-    row = conn.execute(
+    row: DictRow | None = conn.execute(
         "SELECT * FROM teaching_insights WHERE subject_id=%s AND period_from=%s AND period_to=%s",
         (subject_id, p.start, p.end),
     ).fetchone()
