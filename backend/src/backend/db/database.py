@@ -1,11 +1,12 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from backend.config import Settings
+from backend.core.config import Settings
 
 
 class Database:
@@ -37,6 +38,7 @@ class Database:
         with self.connection() as conn:
             # Serialize schema creation across API processes.
             conn.execute("SELECT pg_advisory_xact_lock(7182401)")
+            conn.execute(Path(__file__).with_name("schema.sql").read_text())
             conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS knowledge_config (id integer PRIMARY KEY, identity text NOT NULL)"

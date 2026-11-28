@@ -1,6 +1,7 @@
 import hashlib
 import json
 import mimetypes
+from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryFile
 from typing import BinaryIO
@@ -8,12 +9,11 @@ from uuid import UUID, uuid4
 from zipfile import ZIP_STORED, ZipFile
 
 from fastapi import HTTPException, UploadFile
+from psycopg import Connection
 
-from backend.config import Settings
-from backend.database import Database
-from backend.embeddings import Embeddings
-from backend.extraction import SUPPORTED_SUFFIXES
-from backend.schemas import (
+from backend.core.config import Settings
+from backend.db.database import Database
+from backend.schemas.knowledge import (
     Chunk,
     ContextResponse,
     Document,
@@ -26,6 +26,8 @@ from backend.schemas import (
     UploadResponse,
     UploadResult,
 )
+from backend.services.embeddings import Embeddings
+from backend.services.extraction import SUPPORTED_SUFFIXES
 
 
 class KnowledgeService:
@@ -229,10 +231,16 @@ class KnowledgeService:
         if row["kind"] == "file":
             (self.settings.storage_dir / str(document_id)).unlink(missing_ok=True)
 
-    def search(self, request: SearchRequest) -> SearchResponse:
+    def search(
+        self, request: SearchRequest, *, connection: Connection | None = None
+    ) -> SearchResponse:
         """Return ranked passages with stable chunk IDs and source references for citations."""
         vector = json.dumps(self.embeddings.embed([request.query])[0])
-        with self.database.connection() as conn:
+        with (
+            nullcontext(connection)
+            if connection is not None
+            else self.database.connection()
+        ) as conn:
             conn.execute("SET LOCAL hnsw.iterative_scan = 'strict_order'")
             conn.execute("SET LOCAL hnsw.ef_search = 100")
             rows = conn.execute(
@@ -274,12 +282,14 @@ class KnowledgeService:
             ]
         )
 
-    def retrieve_context(self, request: SearchRequest) -> ContextResponse:
+    def retrieve_context(
+        self, request: SearchRequest, *, connection: Connection | None = None
+    ) -> ContextResponse:
         """Assemble bounded agent context; sources correspond only to included passages."""
         parts: list[str] = []
         sources: list[SearchHit] = []
         remaining = request.max_context_chars
-        for hit in self.search(request).hits:
+        for hit in self.search(request, connection=connection).hits:
             reference = f"[document:{hit.chunk.document_id} chunk:{hit.chunk.id}]"
             header = f"{reference} {hit.title}\n"
             if remaining <= len(header):

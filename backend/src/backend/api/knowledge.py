@@ -16,9 +16,8 @@ from fastapi import (
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
-from backend.auth import require_admin, require_reader
-from backend.knowledge import KnowledgeService
-from backend.schemas import (
+from backend.core.security import require_admin, require_reader
+from backend.schemas.knowledge import (
     Chunk,
     ChunkPage,
     Collection,
@@ -33,6 +32,7 @@ from backend.schemas import (
     Status,
     UploadResponse,
 )
+from backend.services.knowledge import KnowledgeService
 
 router = APIRouter(
     prefix="/api/knowledge", tags=["knowledge"], dependencies=[Depends(require_reader)]

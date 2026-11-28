@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend.config import Settings
+from backend.core.config import Settings
 
 bearer = HTTPBearer(auto_error=False)
 

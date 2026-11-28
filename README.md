@@ -32,6 +32,27 @@ The subject catalog, materials, and sample answer currently come from
 reload. AI replies, activity generation, authentication, and student-facing
 subject/material APIs are not connected. Do not expose the backend's privileged
 API keys in browser code. Fonts and Figma SVG assets are bundled locally.
+Backend files are grouped by responsibility:
+
+```text
+backend/
+  src/backend/
+    main.py       # Application creation and lifecycle
+    api/          # HTTP routes and browser authentication
+    core/         # Configuration, API-key security, and shared helpers
+    db/           # Database connections and SQL schema
+    schemas/      # Public knowledge and tutor contracts
+    services/     # File extraction, retrieval, embeddings, and LLM integration
+    workers/      # Indexing and tutor analysis jobs
+    cli/          # Trusted provisioning commands
+  tests/
+    unit/         # Extraction and embedding validation
+    integration/  # PostgreSQL-backed API and contract tests
+    conftest.py   # Shared fixtures
+    helpers.py    # Shared test setup
+  docs/           # API specification
+  examples/       # Seed data examples
+```
 
 ### Database
 
@@ -98,8 +119,60 @@ a new database and re-ingestion; future schema changes will need migrations.
 For an agent inside the running FastAPI process, the typed service at
 `request.app.state.knowledge` exposes `search(SearchRequest(...))` and
 `retrieve_context(SearchRequest(...))`. These are synchronous methods; run them in
-a thread pool when calling from async code. See [service methods](backend/src/backend/knowledge.py)
-and [request/response models](backend/src/backend/schemas.py).
+a thread pool when calling from async code. See [service methods](backend/src/backend/services/knowledge.py)
+and [request/response models](backend/src/backend/schemas/knowledge.py).
+
+### Student tutor and teacher dashboard
+
+The [API contract](backend/docs/spec.md) covers browser authentication, student chats,
+practice questions/attempts, and subject-scoped teacher analytics. All contract
+endpoints are implemented; their validated public response schemas are in `/docs`.
+The existing knowledge API continues to use its separate service keys.
+
+Browser login uses an opaque HttpOnly session cookie with a fixed 24-hour lifetime.
+Authenticated mutations require the returned session `csrf_token` in `X-CSRF-Token`.
+All mutations, including registration/login, require an allowed `Origin`. Use the
+existing Vite proxy to keep the application on one origin. Configure
+`ALLOWED_ORIGINS` as a JSON array and enable `SESSION_COOKIE_SECURE` for HTTPS.
+Registration creates students without subject enrollment. Passwords are hashed;
+authentication attempts are rate-limited in PostgreSQL per client IP and endpoint.
+
+Configure the server-side JSON chat-completion provider using `LLM_BASE_URL`,
+`LLM_API_KEY`, and `LLM_MODEL` in `backend/.env`; see
+[backend/.env.example](backend/.env.example). Document retrieval uses the embedding
+provider independently and is scoped to the subject's collection. Conversation
+history and retrieved material are bounded before being sent to the tutor. Missing
+or unavailable providers return explicit errors rather than fabricated responses.
+Prompts/answers persist before provider calls. Request IDs deduplicate retries, and
+per-chat database locks serialize generation across API processes. Public questions
+exclude stored answer keys and rubrics.
+
+Provision teacher accounts, subjects, enrollments, topics, and optional stored
+material questions using the trusted seed command from `backend/`:
+
+```sh
+# Set SEED_TEACHER_PASSWORD and SEED_STUDENT_PASSWORD in your environment first.
+uv run python -m backend.cli.seed examples/seed.json
+```
+
+Adapt [seed.json](backend/examples/seed.json) to your data. Password values
+come from the named environment variables, never the seed file. To enroll an
+already registered student, provide its returned user ID in a membership record.
+Each subject's unique `collection` maps to the collection used for knowledge uploads.
+Stored material questions must reference a document in that subject's collection
+and are selected only while that document is indexed and usable. Seed reruns update
+accounts/subjects, revoke affected sessions, and preserve immutable question versions;
+increment a question's version when wording or grading criteria change.
+
+Dashboard reads aggregate saved events within the required timezone-aware `[from,to)`
+period. First-attempt metrics deduplicate student/question-version pairs across chats,
+keep retries separate, and exclude ungraded answers from accuracy denominators.
+Activity supports day/week buckets, IANA timezones, and empty buckets. Topic analysis,
+recovery of pending grading, and evidence-based teaching summaries run in a background
+worker. Insights may remain pending or failed while other metrics remain available;
+requested summaries become eligible for refresh after five minutes. `WORKER_ENABLED=false`
+disables both the knowledge indexer and tutor worker. Neither worker requires a public
+LLM management endpoint.
 
 ## Contributing
 
@@ -176,7 +249,8 @@ Compose overrides the database hostname and storage path for container use.
   Without that variable, database tests are skipped. Integration tests use real
   PostgreSQL/pgvector in isolated generated schemas which are removed afterward;
   the test role needs schema creation/deletion permission. Embedding responses are
-  mocked, so tests make no paid provider calls. Real provider quality and large-corpus
+  mocked, so tests make no paid provider calls. Tutor/grading/analysis responses are
+  mocked as well; tests check the full API contract and real persistence. Real provider quality and large-corpus
   throughput require evaluation with your actual model/data.
 - With the backend running, smoke-test it with `curl --fail http://localhost:8000/api/health`.
 - Run relevant checks before reporting completion and state anything unverified.

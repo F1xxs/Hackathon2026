@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=1200, ge=100, le=4000)
     chunk_overlap: int = Field(default=200, ge=0)
     worker_enabled: bool = True
+    allowed_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+    ]
+    session_cookie_secure: bool = False
+    auth_rate_limit: int = Field(default=30, ge=1)
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: SecretStr = SecretStr("")
+    llm_model: str = ""
+    llm_timeout_seconds: float = Field(default=45, ge=1, le=120)
 
     @model_validator(mode="after")
     def validate_configuration(self) -> "Settings":

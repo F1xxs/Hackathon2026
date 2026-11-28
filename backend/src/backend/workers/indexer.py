@@ -6,10 +6,10 @@ from uuid import uuid4
 
 from psycopg import Connection
 
-from backend.config import Settings
-from backend.database import Database
-from backend.embeddings import Embeddings
-from backend.extraction import document_chunks
+from backend.core.config import Settings
+from backend.db.database import Database
+from backend.services.embeddings import Embeddings
+from backend.services.extraction import document_chunks
 
 logger = logging.getLogger(__name__)
 

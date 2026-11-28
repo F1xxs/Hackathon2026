@@ -2,7 +2,7 @@ import math
 
 import httpx
 
-from backend.config import Settings
+from backend.core.config import Settings
 
 
 class EmbeddingError(RuntimeError):

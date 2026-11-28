@@ -1,7 +1,7 @@
 import httpx
 import pytest
-from backend.config import Settings
-from backend.embeddings import EmbeddingError, Embeddings
+from backend.core.config import Settings
+from backend.services.embeddings import EmbeddingError, Embeddings
 
 
 @pytest.mark.parametrize(
