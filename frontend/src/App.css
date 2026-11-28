@@ -99,7 +99,7 @@
 .assistant-heading > span:last-child { color: var(--color-muted); font-size: 11px; }
 .assistant-mark { display: block; width: 28px; height: 28px; flex: none; }
 .assistant-mark .brand-mark { transform: scale(.7); transform-origin: top left; }
-.assistant-content { display: flex; flex-direction: column; gap: 16px; margin: 12px 0 0 44px; }
+.assistant-content { display: flex; flex-direction: column; min-width: 0; gap: 16px; margin: 12px 0 0 44px; }
 .assistant-content > p { font-size: 14px; line-height: 22px; }
 .equation { padding: 16px; border-radius: 10px; background: var(--color-mint); color: var(--color-accent); }
 .equation > strong { font-size: 11px; font-weight: 600; }

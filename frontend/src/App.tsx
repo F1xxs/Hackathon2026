@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { BrandMark, Icon } from './Icons'
+import MarkdownContent from './chat/MarkdownContent'
 import type { AuthSession, User } from './auth/api'
 import { ApiError } from './api/client'
 import { joinSubject, listAllSubjects, listMaterials } from './subjects/api'
@@ -49,7 +50,7 @@ function Sidebar({ chatsBySubject, activeId, search, onSearch, searchRef, onNavi
       <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
-    <a className="new-chat" href="#/" onClick={onNavigate}><Icon name="plus" />New study chat</a>
+    <a className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} href="#/" aria-current={!analytics && !activeId ? 'page' : undefined} onClick={onNavigate}><Icon name="plus" />New study chat</a>
     <div className="chat-search"><Icon name="search" /><input ref={searchRef} aria-label="Search your chats" name="chat-search" autoComplete="off" placeholder="Search your chats" value={search} onChange={event => { onSearch(event.target.value); setCollapsed([]) }} />{search && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { onSearch(''); setCollapsed([]); searchRef.current?.focus() }}><span aria-hidden="true">×</span></button>}</div>
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
@@ -163,7 +164,7 @@ function MaterialPicker({ subject, activity, onChoose, onClose }: {
     return () => { if (dialog?.open) dialog.close() }
   }, [])
   const browse = activity === 'materials'
-  const ready = files.filter(file => file.status === 'ready')
+  const ready = files.filter(file => file.status === 'ready' && file.kind !== 'link')
   return <dialog ref={dialogRef} className="material-dialog" aria-labelledby="material-question" onKeyDown={keepFocusInDialog} onClose={() => { if (!dialogRef.current?.open) onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="material-panel">
       <div className="dialog-top"><p><strong>{browse ? 'Teacher materials' : activity.title}</strong><span>/ {subject.name}</span></p><button className="text-button" onClick={onClose}>Cancel</button></div>
@@ -245,7 +246,7 @@ function PracticeQuestionCard({ chatId, question, csrfToken }: { chatId: string;
       {error && <p className="chat-error" role="alert">{error}</p>}
     </form> : <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
       <strong>{resultLabel(attempt?.result ?? null)}</strong>
-      {attempt?.feedback && <p>{attempt.feedback}</p>}
+      {attempt?.feedback && <MarkdownContent>{attempt.feedback}</MarkdownContent>}
       {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
     </div>}
   </div>
@@ -255,7 +256,7 @@ function AssistantMessage({ chatId, message, csrfToken }: { chatId: string; mess
   return <article className="assistant-message" aria-label="Folio reply">
     <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Folio</strong><span>Your study companion</span></div>
     <div className="assistant-content">
-      {message.content.split('\n').filter(Boolean).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+      <MarkdownContent>{message.content}</MarkdownContent>
       {message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} />}
     </div>
   </article>
