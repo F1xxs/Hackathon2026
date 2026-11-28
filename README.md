@@ -8,7 +8,8 @@ Minimal hackathon skeleton with a React frontend and FastAPI backend.
 ## Architecture
 
 - `frontend/`: Vite, React, and TypeScript application.
-- `backend/`: Python API, starting at `backend/src/backend/main.py` (`backend.main:app`).
+- `backend/`: one Python project containing the API (`backend.main:app`) and local
+  connection CLI (`backend/src/cli/`), which exposes a read-only MCP filesystem.
 - During development, Vite proxies `/api` to FastAPI. Production hosting must
   route `/api` separately; the frontend build is written to `frontend/dist/`.
 
@@ -47,12 +48,35 @@ For local development, install Node.js 22.12+ (24 recommended), npm,
 
 | Directory | Setup | Start |
 | --- | --- | --- |
-| `backend/` | `uv sync` | `uv run uvicorn backend.main:app --reload` |
+| `backend/` | `make sync` | `make run` |
 | `frontend/` | `npm ci` | `npm run dev` |
 
 Use npm for frontend dependencies and uv for backend dependencies (`uv add` from
 `backend/`). Retain `package-lock.json` and `uv.lock`. Repository-local agent skills
 live in `.agents/skills/`.
+
+Run `make -C backend help` for Python development commands. Ruff and ty are included
+as development dependencies; `make -C backend fix` applies lint fixes and formatting.
+
+### Remote codebase connection
+
+With the backend running, run from the repository root:
+
+```sh
+REMOTE_CONNECT_TOKEN=dev-token uv run --project backend remote-connect /path/to/project
+```
+
+The CLI prints an MCP URL. Configure the AI's MCP client to use it with
+`Authorization: Bearer dev-token`. The backend relays MCP requests over the CLI's
+outbound WebSocket; no local listening port is needed. Chat integration is separate.
+Authentication is currently mocked in
+[mock_auth.py](backend/src/backend/remote_connect/mock_auth.py); replace it with
+shared authentication when available.
+
+All files inside the selected directory are in scope. Access is read-only, symlinks
+are blocked, and reads/searches are bounded. The CLI currently supports macOS and
+Linux. Connections live in memory in one backend worker; rerun the CLI after a
+disconnect or backend restart. File watching and change notifications are deferred.
 
 ### Configuration
 
@@ -73,6 +97,8 @@ Keep secrets in ignored `.env` files and document required variables in `.env.ex
 - With the backend running, smoke-test it with `curl --fail http://localhost:8000/api/health`.
 - Run relevant checks before reporting completion and state anything unverified.
 - Add focused tests as application behavior grows.
+- From the repository root, run `make -C backend check` for lint, types, and formatting,
+  and `make -C backend test` for Python unit and integration tests.
 
 ### Documentation
 
