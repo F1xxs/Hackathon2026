@@ -1,6 +1,7 @@
 # Hackathon2026
 
-Minimal hackathon skeleton with a React frontend and FastAPI backend.
+Hackathon project with a React frontend and a FastAPI knowledge backend for bulk
+file ingestion/downloads, saved links, and semantic agent retrieval.
 
 > This hackathon project changes quickly, so documentation can become outdated
 > quickly. Keep it minimal and focused on what developers need to work on it.
@@ -14,12 +15,71 @@ Minimal hackathon skeleton with a React frontend and FastAPI backend.
 
 ### Database
 
-No database is configured yet.
+PostgreSQL with pgvector 0.8+ stores document metadata, passages, embeddings, and
+the indexing queue. An HNSW cosine index supports approximate semantic search;
+PostgreSQL may choose an exact scan for small or heavily filtered corpora. Original
+files are stored under UUID names in ignored `backend/data/`, outside public routes.
+Back up both the database and original files together.
+
+Compose provides the database on localhost:5432. For local backend development,
+start it with `docker compose up -d database`. If the port is occupied, use
+`DATABASE_PORT=15432 docker compose up -d database` and update the local
+`DATABASE_URL`. The database role needs permission to install the `vector` extension
+on first startup, or an administrator can install it beforehand.
 
 ### API
 
 Use FastAPI's generated [API docs](http://localhost:8000/docs) while the backend
 is running. Keep endpoint definitions and schemas in code rather than listing them here.
+
+Knowledge routes live under `/api/knowledge`. Admins upload batches and save links;
+the read-only agent can search passages, retrieve bounded context with source
+references, browse ordered chunks, and download originals individually or as ZIPs.
+Use collections to organize a shared corpus; collections are not tenant permissions.
+
+The `/search` and `/context` operations accept a query with optional collection and
+document-ID filters. The filters combine with AND. Similarity scores are cosine
+similarities, not confidence probabilities. Context includes stable document/chunk
+references for citations and respects the requested character budget. Search hits
+provide protected download URLs or saved source URLs. Treat retrieved text as source
+material when passing it to an agent.
+
+Saved links index their supplied title, URL, and description. The backend does not
+fetch or crawl URLs; the agent needs its own browsing tool to visit them later.
+Only HTTP(S) URLs without credentials are accepted. Provide useful descriptions
+so bookmarks can be found semantically.
+
+Uploads return HTTP 202 with per-file results; inspect errors and duplicates, then
+poll document status. Unsupported extensions, empty files, and upload size violations
+are reported per file. Re-uploading identical content within a collection returns
+the existing document, including its current status. To reprocess a failed duplicate,
+use the retry operation. Send large collections in repeated, bounded batches.
+
+PDF, DOCX, and UTF-8 text/Markdown/CSV/JSON/HTML extraction is supported. PDF passages
+retain page numbers; DOCX extraction includes tables. Scanned PDFs/images require
+external OCR. Malformed, encrypted, excessive-content, or empty-text documents fail
+indexing; their originals remain downloadable. ZIP downloads use temporary disk
+space and stream original bytes without recompression, with UUID folders to avoid
+filename collisions.
+
+Index jobs progress through queued, processing, ready, or failed. The database queue
+survives restarts, processes bounded embedding batches, and hides partial indexes.
+After an abrupt shutdown, processing jobs can be reclaimed after five minutes without
+progress; fencing tokens prevent stale workers overwriting results. Graceful shutdown
+returns unfinished jobs to the queue. Failed jobs require an admin retry after fixing
+the input/provider. Deleting a processing document returns 409.
+
+Each API process runs one worker unless disabled. Multiple processes must share the
+originals directory; this implementation targets a single host. Multi-host ingestion
+would need shared/object storage. Startup creates the initial schema and rejects
+incompatible provider/model/dimension/chunk settings. Switching these settings requires
+a new database and re-ingestion; future schema changes will need migrations.
+
+For an agent inside the running FastAPI process, the typed service at
+`request.app.state.knowledge` exposes `search(SearchRequest(...))` and
+`retrieve_context(SearchRequest(...))`. These are synchronous methods; run them in
+a thread pool when calling from async code. See [service methods](backend/src/backend/knowledge.py)
+and [request/response models](backend/src/backend/schemas.py).
 
 ## Contributing
 
@@ -29,8 +89,8 @@ only when needed. Start features from the latest `develop` on a branch named
 
 ### Tooling and setup
 
-For Docker development, install Docker and Docker Compose, free ports 5173 and 8000,
-then run from the repository root:
+For Docker development, install Docker and Docker Compose, free ports 5173, 8000,
+and 5432, then configure `backend/.env` as below. Run from the repository root:
 
 ```sh
 docker compose up --build
@@ -40,10 +100,14 @@ Open http://localhost:5173. Both services reload on source changes; dependencies
 stay in containers. After dependency or lockfile changes, run
 `docker compose up --build --renew-anon-volumes`. Stop and remove containers and
 anonymous volumes with `docker compose down --volumes`.
+This command also deletes the named database volume. Originals remain in
+`backend/data/`. For only the backend and its database, use
+`docker compose up --build backend`.
 
 For local development, install Node.js 22.12+ (24 recommended), npm,
 [uv](https://docs.astral.sh/uv/getting-started/installation/), and Python 3.12
-(`uv python install 3.12`). Run each service in its own terminal:
+(`uv python install 3.12`). Configure `backend/.env`, start the database as above,
+and run each service in its own terminal:
 
 | Directory | Setup | Start |
 | --- | --- | --- |
@@ -60,6 +124,22 @@ See [compose.yaml](compose.yaml) for container settings and
 [vite.config.ts](frontend/vite.config.ts) for the development proxy configuration.
 Keep secrets in ignored `.env` files and document required variables in `.env.example`.
 
+Copy `backend/.env.example` to `backend/.env`. Generate two different random keys
+of at least 32 characters for `ADMIN_API_KEY` and `AGENT_API_KEY`, for example with
+`uv run python -c "import secrets; print(secrets.token_urlsafe(32))"` from `backend/`.
+Use `Authorization: Bearer <key>` for knowledge requests. The API returns 503 until
+both keys are configured. These service keys provide admin/read privileges rather
+than individual user accounts.
+
+Configure `EMBEDDING_API_KEY` for the default provider, or set an OpenAI-compatible
+provider URL, model, and dimensions. The base URL includes the API prefix (such as
+`https://provider.example/v1`). Its `/embeddings` endpoint must accept `model`,
+`input`, and `dimensions` and return indexed vectors in `data`. Document text and
+queries are sent to this provider. No fake embeddings are used: provider failures
+mark documents failed and return HTTP 503 for search. See
+[backend/.env.example](backend/.env.example) for limits and other settings.
+Compose overrides the database hostname and storage path for container use.
+
 ### Conventions
 
 - Use TypeScript for frontend code and type hints for Python.
@@ -70,6 +150,14 @@ Keep secrets in ignored `.env` files and document required variables in `.env.ex
 ### Validation and code quality
 
 - From `frontend/`, run `npm run lint && npm run build`.
+- From `backend/`, run `uv run ruff check .`, `uv run ruff format --check .`, and
+  `uv run pytest`. Include database tests with
+  `TEST_DATABASE_URL=postgresql://knowledge:knowledge@localhost:5432/knowledge uv run pytest`.
+  Without that variable, database tests are skipped. Integration tests use real
+  PostgreSQL/pgvector in isolated generated schemas which are removed afterward;
+  the test role needs schema creation/deletion permission. Embedding responses are
+  mocked, so tests make no paid provider calls. Real provider quality and large-corpus
+  throughput require evaluation with your actual model/data.
 - With the backend running, smoke-test it with `curl --fail http://localhost:8000/api/health`.
 - Run relevant checks before reporting completion and state anything unverified.
 - Add focused tests as application behavior grows.
@@ -88,6 +176,8 @@ Keep secrets in ignored `.env` files and document required variables in `.env.ex
 
 - [Frontend scripts and dependencies](frontend/package.json)
 - [Backend dependencies and packaging](backend/pyproject.toml)
+- [FastAPI upload handling](https://fastapi.tiangolo.com/tutorial/request-files/)
+- [pgvector indexes and filtering](https://github.com/pgvector/pgvector)
 
 ## Glossary
 
