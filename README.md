@@ -81,6 +81,7 @@ does not apply to production; configure your hosting to route `/api` to FastAPI.
 
 ## Layout
 
+- `.agents/skills/`: repository-local agent skills; see [SKILLS.md](SKILLS.md) for usage and sources
 - `frontend/`: React application, managed with npm
 - `backend/src/backend/`: FastAPI application, managed with uv
 - `AGENTS.md`: guidance for coding agents working in this repository

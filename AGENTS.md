@@ -25,6 +25,11 @@ Avoid adding infrastructure, abstractions, or dependencies before they are neede
 
 ## Working conventions
 
+- Repository skills live in `.agents/skills/`; see `SKILLS.md` for their scope and sources. Read the relevant `SKILL.md` before using one.
+- Use `ui-ux-pro-max` for UI/UX decisions, `frontend-design` for visual implementation, and `web-design-guidelines` for UI/accessibility reviews.
+- Use `react-best-practices` for React performance; apply the React/Vite guidance relevant to this project.
+- Use `fastapi` for API work and `playwright` for browser automation and UI verification. Project commands and stack choices take precedence over generic skill examples.
+
 - Use TypeScript for frontend code and type hints for Python code.
 - Keep secrets in ignored `.env` files; document required variables in `.env.example`.
 - Update the README when setup or commands change.
