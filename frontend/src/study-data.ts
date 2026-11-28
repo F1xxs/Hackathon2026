@@ -2,7 +2,7 @@ export type Subject = {
   id: string
   title: string
   description: string
-  icon: 'leaf' | 'calculator' | 'globe'
+  icon: 'leaf' | 'calculator' | 'globe' | 'book'
   materialCount: number
   materials: string[]
 }

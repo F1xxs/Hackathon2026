@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import './statistics.css'
 import {
   DEFAULT_SUBJECT_ID,
   fetchDashboard,

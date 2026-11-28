@@ -13,6 +13,7 @@ from backend.api.accounts import router as accounts_router
 from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
+from backend.api.subjects import router as subjects_router
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.core.security import authorize
@@ -165,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(accounts_router)
+    app.include_router(subjects_router)
     app.include_router(conversations_router)
     app.include_router(analytics_router)
     app.include_router(create_router(registry))

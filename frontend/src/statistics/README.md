@@ -10,21 +10,21 @@ cd frontend
 npm run dev
 ```
 
-Then open http://localhost:5173/statistics.html. The page has its own entry
-(`frontend/statistics.html` → `main.tsx`) and does not change the main app.
+Sign in as a teacher and open Analytics in the sidebar
+(http://localhost:5173/#/analytics). Existing `statistics.html` links redirect to
+this authenticated route; students cannot open it.
 
 ## Data source
 
-By default the page uses sample data from `mockData.ts`, shaped like the
-specification examples. To call the backend instead, create `frontend/.env.local`:
+By default the page calls the backend. To deliberately preview sample data, set
+`VITE_STATS_SOURCE=mock` in `frontend/.env.local`. Available configuration:
 
 ```sh
 VITE_STATS_SOURCE=api
 VITE_STATS_SUBJECT_ID=sub_math
 ```
 
-The backend requires a signed-in teacher; without a session the page shows a
-sign-in message.
+The backend requires a signed-in teacher; without a session the app shows login.
 
 ## Subjects
 
