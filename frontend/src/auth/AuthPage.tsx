@@ -68,7 +68,7 @@ export default function AuthPage({ mode, initialEmail, notice, serviceError, onL
 
   return <div className="auth-page">
     <header className="auth-header">
-      <a className="wordmark" href="#/login" aria-label="Folio sign in"><BrandMark /><span translate="no">folio</span></a>
+      <a className="wordmark" href="#/login" aria-label="Lecly sign in"><BrandMark /><span translate="no">Lecly</span></a>
     </header>
     <main className="auth-content">
       <section className="auth-card" aria-labelledby="auth-title">
@@ -98,7 +98,7 @@ export default function AuthPage({ mode, initialEmail, notice, serviceError, onL
           </div>
           <button className="auth-submit" type="submit" disabled={pending}>{pending ? registering ? 'Creating account…' : 'Signing in…' : registering ? 'Create account' : 'Sign in'}</button>
         </form>
-        <p className="auth-switch">{registering ? 'Already have an account?' : 'New to Folio?'} <a href={registering ? '#/login' : '#/register'}>{registering ? 'Sign in' : 'Create an account'}</a></p>
+        <p className="auth-switch">{registering ? 'Already have an account?' : 'New to Lecly?'} <a href={registering ? '#/login' : '#/register'}>{registering ? 'Sign in' : 'Create an account'}</a></p>
       </section>
     </main>
     <footer className="auth-footer">Your subjects. Your teacher’s materials. Your pace.</footer>

@@ -1,25 +1,27 @@
-.app-layout { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100dvh; min-height: 320px; }
+.app-layout { position: relative; display: grid; grid-template-columns: 272px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100dvh; overflow: hidden; }
 .skip-link { position: fixed; top: 12px; left: 12px; z-index: 20; padding: 10px 16px; transform: translateY(-200%); border-radius: 6px; color: var(--color-on-accent); background: var(--color-accent); }
 .skip-link:focus { transform: none; }
 .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 30px 24px 22px; background: var(--color-surface); }
 .sidebar-brand { display: flex; align-items: center; justify-content: space-between; height: 40px; flex: none; margin-bottom: 26px; }
 .wordmark { display: inline-flex; gap: 10px; align-items: center; color: var(--color-accent); font-size: 28px; font-weight: 700; letter-spacing: -1.8px; }
-.brand-mark { position: relative; display: inline-block; width: 40px; height: 40px; flex: none; }
-.brand-mark > span { position: absolute; display: block; }
-.upper-fold { left: 12.5px; top: 4.1667px; }
-.lower-fold { left: 7.5px; top: 19.1667px; }
+.brand-mark { display: inline-block; width: 48.40px; height: 48.40px; flex: none; color: var(--color-accent); }
 .icon-button { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 8px; background: transparent; }
 .icon-button:hover { background: var(--color-mint); }
 .collapse-button { margin-right: -9px; }
 .new-chat { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; flex: none; border-radius: 8px; background: var(--color-accent); color: var(--color-on-accent); font-size: 13px; font-weight: 600; }
-.new-chat:hover { background: var(--color-accent-hover); }
+.new-chat:hover:not(:disabled) { background: var(--color-accent-hover); }
+.new-chat:disabled { cursor: not-allowed; opacity: .45; }
 .chat-search { display: flex; align-items: center; gap: 8px; margin-top: 14px; min-height: 40px; flex: none; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-background); }
 .chat-search:focus-within { border-color: var(--color-accent); outline: 2px solid var(--color-accent); outline-offset: -1px; }
 .chat-search input { min-width: 0; width: 100%; height: 36px; border: 0; background: none; font-size: 12px; }
 .chat-search input:focus-visible { outline: none; }
 .chat-search input::placeholder { color: var(--color-muted); opacity: 1; }
-.subject-nav { flex: 1; min-height: 0; overflow-y: auto; margin: 26px -10px 0; padding: 0 10px 20px; scrollbar-width: thin; }
+.subject-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; margin: 26px -10px 0; padding: 0 10px 20px; scrollbar-width: thin; }
 .nav-label { margin-bottom: 12px; color: var(--color-muted); font-size: 11px; font-weight: 600; line-height: 24px; }
+.pinned-chats { margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--color-border); }
+.pinned-chats > .subject-toggle { color: var(--color-accent); }
+.pinned-chats > .subject-toggle > .icon { width: 16px; height: 16px; }
+.pinned-empty { color: var(--color-muted); font-size: 12px; line-height: 1.6; }
 .subject-group + .subject-group { margin-top: 18px; }
 .subject-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0; text-align: left; background: transparent; border-radius: 8px; }
 .subject-toggle:hover { background: var(--color-mint); }
@@ -30,7 +32,7 @@
 .chat-list li::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; border-left: 1px solid var(--color-border); }
 .chat-list li:last-child::after { bottom: 50%; }
 .chat-link { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 7px 10px; border-radius: 8px; color: var(--color-muted); font-size: 12px; }
-.chat-link > span:first-of-type { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.chat-link > span:not(.icon) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .chat-link:hover { background: var(--color-mint); color: var(--color-accent); }
 .chat-link.is-active { background: var(--color-mint); color: var(--color-accent); font-size: 11px; font-weight: 600; }
 .search-empty { font-size: 12px; color: var(--color-muted); padding: 12px 0; overflow-wrap: anywhere; }
@@ -59,7 +61,8 @@
 .card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--color-mint); }
 .subject-card h2 { margin-top: 10px; font-size: 18px; line-height: 28px; font-weight: 600; }
 .subject-card > p { margin-top: 10px; color: var(--color-muted); font-size: 12px; line-height: 19px; }
-.chat-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.chat-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+.chat-body::-webkit-scrollbar { display: none; }
 .chat-welcome { width: min(800px, calc(100% - 64px)); margin: clamp(64px, 15.4vh, 154px) auto 40px; text-align: center; }
 .chat-welcome h1 { font-size: 30px; font-weight: 600; line-height: 47px; }
 .chat-welcome > p { margin-top: 12px; color: var(--color-muted); font-size: 14px; }
@@ -92,9 +95,9 @@
 .user-message > p { padding: 12px 16px; border-radius: 12px 12px 3px 12px; background: var(--color-user-message); line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-heading { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: 12px; }
 .assistant-heading > span:last-child { color: var(--color-muted); font-size: 11px; }
-.assistant-mark { display: block; width: 28px; height: 28px; flex: none; }
+.assistant-mark { display: block; width: 33.88px; height: 33.88px; flex: none; }
 .assistant-mark .brand-mark { transform: scale(.7); transform-origin: top left; }
-.assistant-content { display: flex; flex-direction: column; gap: 16px; margin: 12px 0 0 44px; }
+.assistant-content { display: flex; flex-direction: column; min-width: 0; gap: 16px; margin: 12px 0 0 44px; }
 .assistant-content > p { font-size: 14px; line-height: 22px; }
 .equation { padding: 16px; border-radius: 10px; background: var(--color-mint); color: var(--color-accent); }
 .equation > strong { font-size: 11px; font-weight: 600; }

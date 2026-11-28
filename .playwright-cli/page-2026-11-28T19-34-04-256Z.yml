@@ -1,0 +1,62 @@
+- generic [ref=f1e3]:
+  - link "Skip to materials" [ref=f1e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=f1e5]:
+    - link "Course library" [ref=f1e6] [cursor=pointer]:
+      - /url: /
+    - generic [ref=f1e7]: Dr. Taylor
+    - button "Sign out" [ref=f1e8] [cursor=pointer]
+  - generic [ref=f1e9]:
+    - complementary "Subjects and sections" [ref=f1e10]:
+      - generic [ref=f1e11]:
+        - text: Subject
+        - combobox "Subject" [ref=f1e12]:
+          - option "Choose a subject"
+          - option "Applied mathematics" [selected]
+      - generic [ref=f1e18]:
+        - heading "Sections" [level=2] [ref=f1e19]
+        - button "Add" [ref=f1e20] [cursor=pointer]
+      - button "Unassigned" [ref=f1e21] [cursor=pointer]
+    - main [ref=f1e13]:
+      - generic [ref=f1e14]:
+        - generic [ref=f1e15]:
+          - heading "Applied mathematics" [level=1] [ref=f1e22]
+          - paragraph [ref=f1e17]: Unassigned materials
+        - generic [ref=f1e23]: 0 materials
+      - generic [ref=f1e24]:
+        - heading "Add course material" [level=2] [ref=f1e25]
+        - paragraph [ref=f1e26]: Images, presentations, PDFs and text. Large selections are split into batches automatically.
+        - generic [ref=f1e27] [cursor=pointer]:
+          - text: Choose files
+          - button "Choose files to upload" [disabled] [ref=f1e28]
+        - generic [ref=f1e29]:
+          - generic [ref=f1e30]:
+            - text: Link URL
+            - textbox "Link URL" [ref=f1e31]:
+              - /placeholder: https://…
+          - generic [ref=f1e32]:
+            - text: Title
+            - textbox "Title" [ref=f1e33]
+          - generic [ref=f1e34]:
+            - text: Description
+            - textbox "Description" [ref=f1e35]:
+              - /placeholder: What students can find here
+          - button "Save link" [ref=f1e36] [cursor=pointer]
+        - paragraph [ref=f1e37]: Links save the URL and your description. Website contents are not fetched.
+      - generic [ref=f1e38]:
+        - generic [ref=f1e39]:
+          - text: Search this section
+          - searchbox "Search this section" [ref=f1e40]
+        - button "Search" [ref=f1e41] [cursor=pointer]
+      - generic [ref=f1e42]:
+        - heading "Materials" [level=2] [ref=f1e43]
+        - paragraph [ref=f1e44]: 0 ready, 0 failed, 0 pending
+        - table [ref=f1e46]:
+          - rowgroup [ref=f1e47]:
+            - row [ref=f1e48]:
+              - columnheader "Name" [ref=f1e49]
+              - columnheader "Status" [ref=f1e50]
+              - columnheader "Section" [ref=f1e51]
+              - columnheader "Actions" [ref=f1e52]
+          - rowgroup
+        - paragraph [ref=f1e53]: No materials here. Choose files or save a link above.

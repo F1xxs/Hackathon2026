@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import './statistics.css'
 import {
   DEFAULT_SUBJECT_ID,
   fetchDashboard,
@@ -75,10 +76,11 @@ export function StatisticsPage() {
 
   return (
     <div className="stats">
-      <div className="stats-main">
-        <header className="stats-header">
+      {/* Shared page classes from the site: same spacing, heading and buttons. */}
+      <div className="subject-selection stats-main">
+        <header className="subject-selection-heading stats-header">
           <div className="stats-header__title">
-            <h1>Statistics</h1>
+            <h1>Analytics</h1>
             <p>
               {subject ? `${subject.name}: ` : ''}collected by AI from test answers and student
               questions.
@@ -124,7 +126,7 @@ export function StatisticsPage() {
         </header>
 
         {subjectsState.status === 'loading' && (
-          <p className="stats-card stats-state" role="status">
+          <p className="catalog-state" role="status">
             Loading your subjects…
           </p>
         )}
@@ -138,7 +140,7 @@ export function StatisticsPage() {
         )}
 
         {subjectsState.status === 'ready' && !subject && (
-          <p className="stats-card stats-state">
+          <p className="catalog-state">
             You do not manage any subjects yet. Statistics appear here once a subject is assigned
             to you.
           </p>
@@ -274,7 +276,7 @@ function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
   return (
     <>
       {state.status === 'loading' && (
-        <p className="stats-card stats-state" role="status">
+        <p className="catalog-state" role="status">
           Loading statistics…
         </p>
       )}
@@ -302,7 +304,7 @@ function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
             onRetry={reload}
           />
           <TopicsSection topics={dashboard.topics} />
-          <InsightsSection insights={insights ?? dashboard.insights} />
+          <InsightsSection insights={insights ?? dashboard.insights} topicNames={topicNames} />
           <ClustersSection
             query={query}
             initialPage={dashboard.question_clusters}
@@ -369,9 +371,9 @@ function ErrorPanel({
     else message = error.message
   }
   return (
-    <div className="stats-card stats-state" role="alert">
-      <p>{message}</p>
-      <button type="button" className="stats-button" onClick={onRetry}>
+    <div className="catalog-state" role="alert">
+      <p className="catalog-error">{message}</p>
+      <button type="button" className="primary-button" onClick={onRetry}>
         Try again
       </button>
     </div>

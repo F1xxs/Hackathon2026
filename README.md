@@ -16,11 +16,14 @@ file ingestion/downloads, saved links, and semantic agent retrieval.
 
 ### Frontend preview
 
-The Folio frontend follows the Figma study workspace: choose a subject before
+The Lecly frontend follows the Figma study workspace: choose a subject before
 starting a chat, or open an existing conversation from the sidebar. Activity cards
 offer tests, flashcards, and summaries; choosing a teacher material fills an
 editable request in the composer. Enter sends, Shift+Enter adds a line, and
 Ctrl/Cmd+K searches chats. Subject names expand and collapse the conversation tree.
+AI replies and grading feedback render Markdown, including headings, lists,
+emphasis, links, code blocks, and GitHub-style tables and task lists. Raw HTML
+is displayed as text. Wide tables and code blocks scroll inside the message.
 Use the theme button in the top-right corner to switch between light and dark
 themes; the choice is saved in this browser. Open general Settings from the
 profile at the bottom of the sidebar. Each theme has five
@@ -34,11 +37,51 @@ the current user's details and provides sign-out. The session cookie is HttpOnly
 and the CSRF token stays in memory. Passwords are never saved in browser storage.
 Run the backend and database for authentication to work.
 
-The subject catalog, materials, and sample answer currently come from
-`frontend/src/study-data.ts`. New messages and drafts stay in memory and reset on
-reload. AI replies, activity generation, and student-facing
-subject/material APIs are not connected to this workspace yet. Do not expose the backend's privileged
-API keys in browser code. Fonts and Figma SVG assets are bundled locally.
+The subject catalog and material picker use the signed-in account's subjects from
+the backend. Students see only subjects they are enrolled in. Accounts with the
+backend role `teacher` also see Analytics above New study chat, Create subject,
+and Edit subject. Teachers can rename their own subjects and upload source files;
+file processing status and individual upload failures are shown in the editor.
+Subject names and new sources are staged until Create subject or Save changes is
+pressed. Files, pasted notes, and successfully extracted website text are sent
+together in one upload batch, regardless of the selected source tab. Notes and
+website text become TXT sources; website text includes its original source URL.
+Website sources are knowledge inputs, not a list of student-facing bookmarks.
+Each URL has an Extract content button and its own extraction status. Editing a
+URL invalidates its previous preview. Extraction does not create a subject or
+save content; the final submit does that.
+
+The scraper is not implemented yet. The frontend expects
+`POST /api/materials/link-preview` with `{ "url": "https://…" }` and the session
+CSRF token. A successful response is
+`{ "status": "success", "title": "…", "content": "extracted text" }`;
+failure is `{ "status": "failed", "message": "…" }`. Missing endpoints show
+Import unavailable, never a simulated success. Failed or unchecked website
+sources stay in the editor; other source types can still be submitted.
+If a source fails to save, the editor keeps it for retry without recreating the
+subject or resubmitting sources that were saved successfully.
+Uploads use the browser session and CSRF token, never privileged knowledge API keys.
+An empty account shows an empty subject list rather than sample courses.
+
+Analytics lives at `#/analytics` and is restricted to teachers. The old
+`statistics.html` link redirects to that authenticated route. Analytics uses real
+API data by default; `VITE_STATS_SOURCE=mock` explicitly enables sample data for
+development. Both entry points are included in the production build.
+
+Student chats and messages load from the backend. Sending a message calls the tutor
+API; practice questions support answer submission and grading feedback. Flashcard
+and summary cards prepare editable tutor prompts. Activity cards retain the material
+picker. Teachers retain local preview chats because the tutor API currently accepts
+students only. Drafts and pins reset on reload; student conversations persist.
+Fonts and Figma SVG assets are bundled locally. Public registration creates a student;
+teacher accounts use the existing trusted provisioning workflow, not a role selector
+in the browser. The subject creation API retains its join-code response, and the
+student join form accepts that code for enrollment. Newly created subjects show
+their join code in the subject editor.
+
+The bookmark button adds a chat to the collapsible Pinned chats list above the
+subjects. Pins follow the current in-memory chat session and reset on reload.
+
 Backend files are grouped by responsibility:
 
 ```text
