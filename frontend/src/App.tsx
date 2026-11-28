@@ -232,10 +232,11 @@ function App({ user, csrfToken, onSignOut }: { user: User; csrfToken: string; on
     const text = draft.trim()
     if (!subject || !text) return
     const message: Message = { id: crypto.randomUUID(), role: 'user', text, time: Date.now() }
-    if (activeChat) setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, draft: '', messages: [...chat.messages, message] } : chat))
+    const title = text.length > 45 ? `${text.slice(0, 44)}…` : text
+    if (activeChat) setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, title: chat.messages.length === 0 ? title : chat.title, draft: '', messages: [...chat.messages, message] } : chat))
     else {
       const id = crypto.randomUUID()
-      setChats(current => [...current, { id, subjectId: subject.id, title: text.length > 45 ? `${text.slice(0, 44)}…` : text, draft: '', messages: [message] }])
+      setChats(current => [...current, { id, subjectId: subject.id, title, draft: '', messages: [message] }])
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
       window.location.hash = `/chat/${id}`
     }
@@ -250,7 +251,16 @@ function App({ user, csrfToken, onSignOut }: { user: User; csrfToken: string; on
   }
 
   const closeSidebar = () => mobileSidebarRef.current?.close()
-  const toggleSaved = (id: string) => setChats(current => current.map(chat => chat.id === id ? { ...chat, saved: !chat.saved } : chat))
+  function toggleSaved() {
+    if (activeChat) {
+      setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, saved: !chat.saved } : chat))
+    } else if (subject) {
+      const id = crypto.randomUUID()
+      setChats(current => [...current, { id, subjectId: subject.id, title: `New ${subject.title} chat`, draft, messages: [], saved: true }])
+      setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
+      window.location.hash = `/chat/${id}`
+    }
+  }
   const createSubject = () => { closeSidebar(); setEditor('new') }
   const sidebarProps = { chats, activeId: activeChat?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), user, subjects, onCreate: createSubject, analytics, catalogLoading }
 
@@ -264,7 +274,7 @@ function App({ user, csrfToken, onSignOut }: { user: User; csrfToken: string; on
         <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{analytics ? <span>Analytics</span> : subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? activeChat?.id === 'photosynthesis' ? 'Photosynthesis' : 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
         <div className="header-actions">
         {isTeacher && subject && !analytics && <button className="manage-subject-button" onClick={() => setEditor(subject)}>Edit subject</button>}
-        {activeChat && <button className={`icon-button bookmark-button${activeChat.saved ? ' is-saved' : ''}`} aria-label={activeChat.saved ? 'Unpin chat' : 'Pin chat'} title={activeChat.saved ? 'Unpin chat' : 'Pin chat'} aria-pressed={!!activeChat.saved} onClick={() => toggleSaved(activeChat.id)}><Icon name="bookmark" /></button>}
+        {subject && !analytics && <button className={`icon-button bookmark-button${activeChat?.saved ? ' is-saved' : ''}`} aria-label={activeChat?.saved ? 'Unpin chat' : 'Pin chat'} title={activeChat?.saved ? 'Unpin chat' : 'Pin chat'} aria-pressed={!!activeChat?.saved} onClick={toggleSaved}><Icon name="bookmark" /></button>}
         <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />}
