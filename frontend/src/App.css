@@ -131,6 +131,8 @@
 .dialog-top p > span { color: var(--color-muted); }
 .text-button { min-height: 36px; padding: 6px; background: none; color: var(--color-muted); border-radius: 4px; font-size: 12px; }
 .text-button:hover { background: var(--color-surface); color: var(--color-accent); }
+.dialog-close { color: var(--color-muted); font-size: 24px; line-height: 1; }
+.dialog-close:hover { color: var(--color-text); }
 .material-panel h2 { margin-bottom: 20px; font-size: 23px; font-weight: 600; line-height: 33px; text-wrap: pretty; }
 .material-options { display: flex; flex-direction: column; gap: 8px; }
 .material-option { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background); text-align: left; }
