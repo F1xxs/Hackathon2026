@@ -165,3 +165,72 @@ def test_teacher_cannot_view_another_teachers_dashboard(client):
         ).status_code
         == 404
     )
+def test_remove_failed_material_requires_owner_and_current_failed_status(client):
+    teacher_id = login_as(client, "owner@example.edu", "teacher")
+    subject_id = client.post("/api/subjects", json={"name": "Biology"}).json()["id"]
+    document = client.post(
+        f"/api/subjects/{subject_id}/materials",
+        files={
+            "files": ("notes.txt", b"Cell membranes control transport.", "text/plain")
+        },
+    ).json()["results"][0]["document"]
+    document_id = document["id"]
+    url = f"/api/subjects/{subject_id}/materials/{document_id}"
+    service = client.app.state.knowledge
+    path = service.settings.storage_dir / document_id
+    assert path.exists()
+    for status in ("queued", "processing", "ready"):
+        with service.database.connection() as conn:
+            conn.execute(
+                "UPDATE documents SET status=%s WHERE id=%s", (status, document_id)
+            )
+        assert client.delete(url).status_code == 409
+        assert path.exists()
+    with service.database.connection() as conn:
+        conn.execute("UPDATE documents SET status='failed' WHERE id=%s", (document_id,))
+    csrf = client.headers.pop("X-CSRF-Token")
+    assert client.delete(url).status_code == 403
+    client.headers["X-CSRF-Token"] = csrf
+    login_as(client, "other@example.edu", "teacher")
+    assert client.delete(url).status_code == 404
+    other_subject = client.post("/api/subjects", json={"name": "Other subject"}).json()[
+        "id"
+    ]
+    assert (
+        client.delete(
+            f"/api/subjects/{other_subject}/materials/{document_id}"
+        ).status_code
+        == 404
+    )
+    student_id = login_as(client)
+    with service.database.connection() as conn:
+        conn.execute(
+            "INSERT INTO memberships(subject_id,user_id) VALUES (%s,%s)",
+            (subject_id, student_id),
+        )
+    assert client.delete(url).status_code == 403
+    assert path.exists()
+    assert login_as(client, "owner@example.edu", "teacher") == teacher_id
+    assert client.delete(url).status_code == 204
+    assert not path.exists()
+    assert client.get(f"/api/subjects/{subject_id}/materials").json()["items"] == []
+    assert client.delete(url).status_code == 404
+
+
+def test_refresh_lists_latest_status_without_retrying_failed_processing(client):
+    login_as(client, "owner@example.edu", "teacher")
+    subject_id = client.post("/api/subjects", json={"name": "Biology"}).json()["id"]
+    url = f"/api/subjects/{subject_id}/materials"
+    document = client.post(
+        url, files={"files": ("notes.txt", b"Photosynthesis notes.", "text/plain")}
+    ).json()["results"][0]["document"]
+    assert client.get(url).json()["items"][0]["status"] == "queued"
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            "UPDATE documents SET status='failed',error='Provider rejected indexing' WHERE id=%s",
+            (document["id"],),
+        )
+    for _ in range(2):
+        refreshed = client.get(url).json()["items"][0]
+        assert refreshed["status"] == "failed"
+        assert refreshed["error"] == "Provider rejected indexing"

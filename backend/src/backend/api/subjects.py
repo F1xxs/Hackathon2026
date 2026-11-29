@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, Input, require_role, subject_access
@@ -66,3 +66,17 @@ def list_materials(
     with database(request).connection() as conn:
         subject = subject_access(conn, subject_id, user)
     return service.list_documents(subject["collection"], None, cursor, limit)
+
+
+@router.delete("/{subject_id}/materials/{document_id}", status_code=204)
+def remove_failed_material(
+    subject_id: str,
+    document_id: UUID,
+    request: Request,
+    user: CurrentUser,
+    service: Service,
+) -> Response:
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+    service.delete(document_id, collection=subject["collection"], failed_only=True)
+    return Response(status_code=204)

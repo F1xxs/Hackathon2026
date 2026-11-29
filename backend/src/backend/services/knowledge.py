@@ -231,7 +231,13 @@ class KnowledgeService:
                             """INSERT INTO chunks (document_id, ordinal, text, page, embedding)
                             VALUES (%s, %s, %s, %s, %s::vector)""",
                             [
-                                (link["id"], index, chunk.text, None, json.dumps(vector))
+                                (
+                                    link["id"],
+                                    index,
+                                    chunk.text,
+                                    None,
+                                    json.dumps(vector),
+                                )
                                 for index, (chunk, vector) in enumerate(
                                     zip(chunks, vectors, strict=True)
                                 )
@@ -310,13 +316,22 @@ class KnowledgeService:
             raise HTTPException(409, "Only failed documents can be retried")
         return Document.model_validate(row)
 
-    def delete(self, document_id: UUID) -> None:
+    def delete(
+        self,
+        document_id: UUID,
+        *,
+        collection: str | None = None,
+        failed_only: bool = False,
+    ) -> None:
         with self.database.connection() as conn:
             row = conn.execute(
-                "SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)
+                "SELECT * FROM documents WHERE id = %s AND (%s::text IS NULL OR collection = %s) FOR UPDATE",
+                (document_id, collection, collection),
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "Document not found")
+            if failed_only and row["status"] != "failed":
+                raise HTTPException(409, "Only failed sources can be removed here")
             if row["status"] == "processing":
                 raise HTTPException(
                     409, "Wait for indexing to finish before deleting this document"

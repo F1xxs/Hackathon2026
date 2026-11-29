@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { keepFocusInDialog } from '../lib/dialog'
 import { Icon } from '../Icons'
 import type { Subject } from '../study-data'
-import { getJoinCode, listMaterials, previewLink, saveSubject, uploadMaterials } from './api'
+import { getJoinCode, listMaterials, previewLink, removeFailedMaterial, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
 
@@ -35,6 +35,8 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
   const [materials, setMaterials] = useState<SourceFile[]>([])
   const [loading, setLoading] = useState(!!subject)
   const [materialsError, setMaterialsError] = useState('')
+  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [removeError, setRemoveError] = useState<{ id: string; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -119,9 +121,23 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     onClose()
   }
 
+  async function removeSource(item: SourceFile) {
+    if (!saved || pending || removingId || loading || item.status !== 'failed') return
+    setRemovingId(item.id)
+    setRemoveError(null)
+    try {
+      await removeFailedMaterial(saved.id, item.id, csrfToken)
+      setMaterials(current => current.filter(source => source.id !== item.id))
+      // Cancel any stale list request and reload the authoritative source list.
+      setAttempt(current => current + 1)
+    } catch (caught) {
+      setRemoveError({ id: item.id, message: caught instanceof Error ? caught.message : 'Unable to remove this source. Please try again.' })
+    } finally { setRemovingId(null) }
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (pending || checkingLinks) return
+    if (pending || checkingLinks || removingId) return
     setError('')
     setNotice('')
     if (!name.trim()) { setError('Enter a subject name.'); nameRef.current?.focus(); return }
@@ -174,7 +190,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     } finally { setPending(false) }
   }
 
-  return <dialog ref={dialogRef} className="subject-editor" aria-labelledby="subject-editor-title" onKeyDown={keepFocusInDialog} onCancel={event => { if (pending) event.preventDefault() }} onClose={() => { if (!dialogRef.current?.open) onClose() }}>
+  return <dialog ref={dialogRef} className="subject-editor" aria-labelledby="subject-editor-title" onKeyDown={keepFocusInDialog} onCancel={event => { if (pending || removingId) event.preventDefault() }} onClose={() => { if (!dialogRef.current?.open) onClose() }}>
     <form className="subject-editor-form" onSubmit={save} onChange={() => { setNotice(''); setError('') }}>
       <header className="subject-editor-header">
         <div><h2 id="subject-editor-title">{subject ? 'Edit subject' : 'Create a subject'}</h2><p className="editor-description">Add source content to the subject’s knowledge base.</p></div>
@@ -225,14 +241,14 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
           </section>
         </fieldset>
         {saved && <section className="saved-sources" aria-labelledby="saved-sources-title">
-          <div className="source-list-heading"><h3 id="saved-sources-title">Saved sources</h3><button className="text-button" type="button" disabled={loading || pending} onClick={() => { setLoading(true); setMaterialsError(''); setAttempt(value => value + 1) }}>Refresh</button></div>
+          <div className="source-list-heading"><h3 id="saved-sources-title">Saved sources</h3><button className="text-button" type="button" disabled={loading || pending || !!removingId} onClick={() => { setLoading(true); setMaterialsError(''); setAttempt(value => value + 1) }}>Refresh</button></div>
           {loading && materials.length === 0 && <p role="status">Loading sources…</p>}
           {materialsError && <p className="editor-error" role="alert">{materialsError}</p>}
           {!loading && !materialsError && materials.length === 0 && <p className="source-empty">No saved sources yet.</p>}
-          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span></li>)}</ul>
+          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}{removeError?.id === item.id && <p className="editor-error" role="alert">{removeError.message}</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{item.status === 'failed' && <button type="button" className="icon-button remove-failed-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Remove failed source'} ${item.filename ?? item.title}`} title="Remove failed source" onClick={() => void removeSource(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}</li>)}</ul>
         </section>}
       </div>
-      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
+      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || !!removingId || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
     </form>
   </dialog>
 }

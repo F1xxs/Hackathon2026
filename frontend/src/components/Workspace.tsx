@@ -119,11 +119,22 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!subject || !text || pending) return
+    if (!subject || !text || pending || messagesLoading) return
     hintPromotion.invalidate()
+    const submittedComposer = composerRef.current
+    const restoreFocus = event.currentTarget.contains(document.activeElement)
     if (await send(subject, text, projectId, activeChat)) {
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
     }
+    // Clicking Send can move focus to its button, which is disabled during the request.
+    // Restore only our own input; leave search fields and open dialogs alone.
+    requestAnimationFrame(() => {
+      if (!restoreFocus || !submittedComposer || composerRef.current !== submittedComposer ||
+          submittedComposer.readOnly || document.querySelector('dialog[open]')) return
+      if (document.activeElement === document.body || document.activeElement === submittedComposer) {
+        submittedComposer.focus({ preventScroll: true })
+      }
+    })
   }
 
   function addSubject(row: ApiSubject) {
@@ -154,6 +165,14 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     else setDraft(`${activity.request} based on ${material}.`)
     setActivity(null)
     requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
+  // "Create a test on MQTT" style requests: tests use the request directly; flashcards and summaries go to the tutor.
+  function requestActivity(text: string) {
+    if (!activity || !subject) return
+    if (activity.id === 'test') void createTest(subject, projectId, activeChat, draft, text)
+    else void send(subject, `${activity.request}: ${text}`, projectId, activeChat)
+    setActivity(null)
   }
 
   const openSubjectEditor = () => { mobileSidebarRef.current?.close(); setEditor('new') }
@@ -194,18 +213,17 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         <footer className="composer-area">
           {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat, draft)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
           {projectId && <ProjectHints projectId={projectId} csrfToken={csrfToken} canAsk={!pending} onAddToChat={addHintToChat} />}
-          <ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} />
           {reconnectId && activeChat && <ReconnectProject name={projects.find(project => project.id === reconnectId)?.name ?? 'selected project'} pending={pending}
             onConfirm={() => { void reconnectProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}
             onNewChat={() => startProjectChat(reconnectId)} onCancel={() => setReconnectId('')} />}
 
           {(error || projectError) && <p className="preview-notice" role="alert">{error || projectError}</p>}
-          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">Thinking…</p>}
-          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
+          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">{creatingTest ? 'Creating test…' : 'Thinking…'}</p>}
+          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><div className="composer-top"><textarea ref={composerRef} id="message" name="message" rows={1} readOnly={pending || messagesLoading} aria-busy={pending || messagesLoading} autoComplete="off" placeholder={pending ? 'Waiting for a reply…' : messagesLoading ? 'Loading conversation…' : hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (pending || messagesLoading) return; if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-activities" role="group" aria-label="Study activities">{activities.map(item => <button type="button" key={item.id} className="icon-button composer-activity" aria-label={item.title} title={item.title} disabled={pending || messagesLoading} onClick={() => setActivity(item)}><Icon name={item.icon} /></button>)}</div></div><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
           <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
-      {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
+      {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onRequest={requestActivity} onClose={() => setActivity(null)} />}
     </main>
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
     {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onSaved={value => {

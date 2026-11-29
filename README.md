@@ -22,6 +22,8 @@ Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
 saved project; chat can continue without filesystem access while it is offline.
 Teachers can manage subjects/materials and open analytics from the sidebar.
+The subject editor can remove failed sources using ×. Refresh reloads processing
+statuses; it does not retry a failed indexing job.
 Students and teachers can chat within their own subjects. Chat pins are currently
 kept in workspace memory and reset on reload.
 Replies and grading feedback support Markdown. New messages appear immediately,

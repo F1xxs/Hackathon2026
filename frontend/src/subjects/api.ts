@@ -78,6 +78,10 @@ export async function uploadMaterials(subjectId: string, files: File[], csrfToke
   return (await uploadFiles(subjectId, files, csrfToken)).results
 }
 
+export function removeFailedMaterial(subjectId: string, documentId: string, csrfToken: string): Promise<void> {
+  return apiRequest(`/api/subjects/${encodeURIComponent(subjectId)}/materials/${encodeURIComponent(documentId)}`, { method: 'DELETE', csrfToken })
+}
+
 export type LinkPreview =
   | { status: 'success'; title: string; content: string }
   | { status: 'failed' | 'unavailable'; message: string }

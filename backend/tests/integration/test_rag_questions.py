@@ -228,6 +228,45 @@ def test_chat_selects_teacher_id_without_generating(client, monkeypatch):
     )
 
 
+def test_chat_persists_all_requested_questions_and_replay_does_not_duplicate(client, monkeypatch):
+    cid, _, chunk = setup_exercise(client)
+    calls = []
+
+    def complete(self, task, payload):
+        calls.append(task)
+        if task == "extract_questions":
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        return {
+            "content": "Here are fifteen questions.",
+            "teacher_question_ids": [payload["teacher_questions"][0]["id"]],
+            "questions": [
+                {
+                    **QUESTION,
+                    "question_text": f"Differentiate x raised to {i}.",
+                    "rubric": f"The derivative is {i} times x raised to {i - 1}.",
+                }
+                for i in range(3, 17)
+            ],
+        }
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    url = f"/api/chats/{cid}/messages"
+    body = {"client_message_id": "fifteen", "content": "Create a test with fifteen questions."}
+    result = client.post(url, json=body)
+    assert result.status_code == 201, result.text
+    assert client.post(url, json=body).status_code == 200
+    assert calls == ["extract_questions", "tutor"]
+    history = client.get(url).json()["items"]
+    tests = [m["test"] for m in history if m["test"]]
+    assert len(tests) == 15
+    assert len({q["test_id"] for q in tests}) == 15
+    assert sum(q["source"]["type"] == "course_material" for q in tests) == 1
+    for test in tests:
+        assert "rubric" not in test and "answer_key" not in test
+        detail = client.get(f"/api/chats/{cid}/tests/{test['test_id']}")
+        assert detail.status_code == 200
+
+
 def test_cached_question_does_not_prevent_extracting_more_exercises(
     client, monkeypatch
 ):

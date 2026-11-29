@@ -114,14 +114,14 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--surface);
 }
 
 .stats-tabs__tab {
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -135,7 +135,6 @@
 .stats-tabs__tab[aria-selected='true'] {
   background: var(--background);
   color: var(--accent);
-  box-shadow: 0 1px 3px var(--shadow);
 }
 
 .stats-dropdown {
@@ -166,7 +165,7 @@
   min-height: 42px;
   padding: 0 34px 0 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--background);
   color: var(--text);
   font-size: 12px;
@@ -224,7 +223,7 @@
   min-width: 0;
   padding: 22px 22px 20px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--background);
 }
 
@@ -282,7 +281,7 @@
   align-items: center;
   width: fit-content;
   padding: 5px 9px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--surface);
   color: var(--muted);
   font-size: 11px;
@@ -400,7 +399,7 @@
 .stats-columns__bar {
   position: absolute;
   inset: auto 0 0;
-  border-radius: 6px 6px 2px 2px;
+  border-radius: 4px 4px 2px 2px;
 }
 
 .stats-columns__label {
@@ -561,7 +560,7 @@
   display: inline-flex;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--background);
 }
 
@@ -569,7 +568,7 @@
   min-height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 5px;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -632,7 +631,7 @@
   min-width: 150px;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--background);
   box-shadow: 0 3px 12px var(--shadow);
   transform: translateX(-50%);
@@ -736,7 +735,7 @@
   min-height: 32px;
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--background);
   color: var(--text);
   font-size: 12px;
@@ -793,7 +792,7 @@
 
 .stats-insights__summary {
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mint);
   font-size: 14px;
   line-height: 1.65;
@@ -842,7 +841,7 @@
 
 .stats-insight-group__count {
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--surface);
   color: var(--muted);
   font-size: 11px;
@@ -855,7 +854,7 @@
   gap: 8px;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--background);
 }
 
@@ -874,7 +873,7 @@
 
 .stats-insight__action {
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--surface);
 }
 
@@ -947,7 +946,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--mint);
   color: var(--muted);
   font-size: 14px;

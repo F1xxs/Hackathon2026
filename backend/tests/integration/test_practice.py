@@ -152,3 +152,35 @@ def test_generated_practice_question_can_be_answered_and_retried(client, monkeyp
     assert (
         len(client.get(f"/api/chats/{chat_id}/tests/{test_id}").json()["attempts"]) == 2
     )
+
+
+def test_practice_question_follows_free_text_request(client, monkeypatch):
+    user = login_as(client)
+    enroll(client, user)
+    chat_id = chat(client)
+    payloads = []
+
+    def complete(self, task, payload):
+        assert task == "question"
+        payloads.append(payload)
+        return {
+            "question_text": "Which MQTT QoS level guarantees exactly-once delivery?",
+            "answer_type": "single_choice",
+            "options": [{"id": "a", "text": "QoS 0"}, {"id": "b", "text": "QoS 2"}],
+            "answer_key": "b",
+            "rubric": "QoS 2 is exactly once.",
+            "topic_id": "topic_derivatives",
+        }
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    url = f"/api/chats/{chat_id}/tests"
+    body = {"client_request_id": "free1", "request": "  questions about MQTT QoS  "}
+    created = client.post(url, json=body)
+    assert created.status_code == 201, created.text
+    assert payloads[0]["student_request"] == "questions about MQTT QoS"
+    assert payloads[0]["requested_topic_id"] is None
+    assert client.post(url, json=body).status_code == 200
+    assert client.post(url, json={**body, "request": "limits"}).status_code == 409
+    plain = client.post(url, json={"client_request_id": "plain1"})
+    assert plain.status_code == 201, plain.text
+    assert "student_request" not in payloads[-1]

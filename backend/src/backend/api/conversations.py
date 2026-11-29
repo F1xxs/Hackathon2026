@@ -74,6 +74,24 @@ class NewTest(Input):
     client_request_id: str = Field(min_length=1, max_length=100)
     topic_id: str | None = None
     source_preference: Literal["auto", "course_material", "ai_generated"] = "auto"
+    # What the student wants practised, e.g. "questions about MQTT QoS".
+    request: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("request")
+    @classmethod
+    def optional_request(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if "\x00" in value:
+            raise ValueError("Request must not contain NUL characters")
+        return value.strip() or None
+
+    def stored(self) -> dict:
+        # Requests without free text keep the payload shape saved before it existed.
+        data = self.model_dump()
+        if data["request"] is None:
+            del data["request"]
+        return data
 
 
 class Answer(Input):
@@ -126,7 +144,13 @@ def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> N
         raise ApiError(404, "not_found", "Topic not found.")
 
 
-def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, query_override: str | None = None) -> dict:
+def context(
+    conn: Connection[DictRow],
+    chat: dict,
+    knowledge: KnowledgeService,
+    query_override: str | None = None,
+) -> dict:
+    """Retrieve subject material for an explicit request or the latest prompt."""
     messages = conn.execute(
         "SELECT role,content FROM chat_messages WHERE chat_id=%s ORDER BY created_at DESC,id DESC LIMIT 30",
         (chat["id"],),
@@ -562,7 +586,7 @@ def new_test(
             (chat_id, body.client_request_id),
         ).fetchone()
         if old:
-            if old["request"] != body.model_dump():
+            if old["request"] != body.stored():
                 raise ApiError(
                     409,
                     "idempotency_conflict",
@@ -574,7 +598,8 @@ def new_test(
         if body.topic_id:
             topic_exists(conn, chat["subject_id"], body.topic_id)
         selected_topic = body.topic_id
-        if not selected_topic:
+        # A free-text request chooses its own subject matter, not the chat's last topic.
+        if not selected_topic and not body.request:
             latest = conn.execute(
                 "SELECT topic_id FROM chat_messages WHERE chat_id=%s AND topic_id IS NOT NULL ORDER BY created_at DESC LIMIT 1",
                 (chat_id,),
@@ -583,9 +608,13 @@ def new_test(
         topic_name = next((row["name"] for row in conn.execute(
             "SELECT name FROM topics WHERE id=%s", (selected_topic,)
         ).fetchall()), None)
-        payload = context(conn, chat, request.app.state.knowledge, topic_name)
+        knowledge = request.app.state.knowledge
+        retrieval_query = body.request or topic_name
+        payload = context(conn, chat, knowledge, retrieval_query)
         question: dict | None = None
-        if body.source_preference != "ai_generated":
+        if body.source_preference == "course_material" or (
+            body.source_preference == "auto" and not body.request
+        ):
             candidates = teacher_questions(conn, chat, payload, request.app.state.llm, selected_topic)
             question = candidates[0] if candidates else None
         if not question and body.source_preference == "course_material":
@@ -601,8 +630,10 @@ def new_test(
                     "INSERT INTO topics(id,subject_id,name) VALUES (%s,%s,%s) ON CONFLICT(subject_id,name) DO NOTHING",
                     (uid("topic"), chat["subject_id"], "General practice"),
                 )
-                payload = context(conn, chat, request.app.state.knowledge)
+                payload = context(conn, chat, knowledge, retrieval_query)
             payload["requested_topic_id"] = selected_topic
+            if body.request:
+                payload["student_request"] = body.request
             try:
                 generated = GeneratedQuestion.model_validate(
                     request.app.state.llm.complete("question", payload)
@@ -624,9 +655,7 @@ def new_test(
                     "llm_unavailable",
                     "The tutor returned an invalid practice question.",
                 ) from None
-        result = present(
-            conn, chat, question, body.model_dump(), body.client_request_id
-        )
+        result = present(conn, chat, question, body.stored(), body.client_request_id)
         conn.execute(
             "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed')",
             (uid("msg"), chat_id, result["question_text"], Jsonb(result)),
