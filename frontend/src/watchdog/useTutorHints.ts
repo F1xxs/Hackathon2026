@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { readHintStream } from './hintStream'
 import { dismissHint, getWatchdogSettings, hintPath, promoteHint, updateWatchdogSettings } from './api'
 import { HintNotifications } from './browserNotifications'
 import { emptyHints, parseHintEvent, updateHints } from './hintState'
@@ -20,7 +21,6 @@ export function useTutorHints(projectId: string, csrfToken: string) {
   useEffect(() => {
     if (!projectId) return
     const notifications = new HintNotifications()
-    const stream = new EventSource(`${hintPath(projectId)}/events`)
     let active = true
     const controller = new AbortController()
     console.info('[watchdog hints] opening stream project=%s', projectId)
@@ -35,10 +35,10 @@ export function useTutorHints(projectId: string, csrfToken: string) {
           error: cause instanceof Error ? cause.message : 'Could not load watchdog settings.',
         }))
       })
-    const receive = (event: MessageEvent<string>) => {
+    const receive = (type: string, data: string) => {
       if (!active) return
       try {
-        const update = parseHintEvent(event.type, event.data)
+        const update = parseHintEvent(type, data)
         console.info('[watchdog hints] received event type=%s project=%s items=%s', update.type, projectId, update.type === 'snapshot' ? update.items.length : undefined)
         if (update.type === 'snapshot') notifications.closeAll()
         if (update.type === 'tutor_hint' && update.project_id === projectId) notifications.show(update)
@@ -48,28 +48,36 @@ export function useTutorHints(projectId: string, csrfToken: string) {
           return { projectId, state: updateHints(state, update, projectId), settings: current.projectId === projectId ? current.settings : null, error: '' }
         })
       } catch (cause) {
-        console.error('[watchdog hints] could not parse event type=%s project=%s', event.type, projectId, cause)
+        console.error('[watchdog hints] could not parse event type=%s project=%s', type, projectId, cause)
         setValue(current => ({
           projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
           error: cause instanceof Error ? cause.message : 'Live project hints could not be read.',
         }))
       }
     }
-    stream.onopen = () => console.info('[watchdog hints] stream connected project=%s', projectId)
-    stream.addEventListener('snapshot', receive)
-    stream.addEventListener('tutor_hint', receive)
-    stream.addEventListener('clear_hint', receive)
-    stream.onerror = () => {
-      console.warn('[watchdog hints] stream error project=%s ready_state=%s', projectId, stream.readyState)
-      if (active) setValue(current => ({
-        projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
-        error: 'Live project hints are reconnecting.',
-      }))
+    // Reconnects on drop/error, same as a native EventSource would.
+    async function connect(): Promise<void> {
+      while (active) {
+        try {
+          await readHintStream(`${hintPath(projectId)}/events`, receive, controller.signal)
+          if (!active) return
+          throw new Error('Hint stream closed')
+        } catch (cause) {
+          if (!active || controller.signal.aborted) return
+          console.warn('[watchdog hints] stream error project=%s', projectId, cause)
+          if (active) setValue(current => ({
+            projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
+            error: 'Live project hints are reconnecting.',
+          }))
+        }
+        if (!active) return
+        await new Promise(resolve => setTimeout(resolve, 2000))
+      }
     }
+    void connect()
     return () => {
       active = false
       controller.abort()
-      stream.close()
       notifications.closeAll()
       console.info('[watchdog hints] closing stream project=%s', projectId)
     }
