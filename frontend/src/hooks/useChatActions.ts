@@ -3,21 +3,21 @@ import type { Dispatch, SetStateAction } from 'react'
 import { api } from '../api/client'
 import { asChat, asMessage } from '../api/mappers'
 import type { ApiChat, ApiMessage, TutorResponse } from '../api/types'
-import { requestTest } from '../tutor/api'
 import type { Chat, Message, Subject } from '../study-data'
 
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
 type ChatFailure = { scope: string; message: string }
-type ChatAction = 'message' | 'test' | 'reconnect' | 'pin' | null
+type ChatAction = 'message' | 'reconnect' | 'pin' | 'delete' | null
 
-export function useChatActions(scope: string, csrfToken: string, setChats: Dispatch<SetStateAction<Chat[]>>) {
+export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<Chat[]>>) {
+  const [loadingLabel, setLoadingLabel] = useState('Thinking')
   const [action, setAction] = useState<ChatAction>(null)
   const [waitingChatId, setWaitingChatId] = useState<string | null>(null)
   const [failure, setFailure] = useState<ChatFailure | null>(null)
+  const [deletingChatId, setDeletingChatId] = useState<string | null>(null)
   const busy = useRef(false)
   const retry = useRef<{ chatId: string; content: string; id: string } | null>(null)
-  const testRetry = useRef<{ chatId: string; id: string; request?: string } | null>(null)
 
   async function ensureChat(subject: Subject, title: string, connectionId: string, activeChat?: Chat, draft = ''): Promise<Chat> {
     if (activeChat) return activeChat
@@ -34,6 +34,7 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     if (busy.current) return false
     busy.current = true
     setAction('message')
+    setLoadingLabel(/^(?:create|make|generate)\s+(?:a\s+)?(?:test|quiz)\b/i.test(content) ? 'Creating test' : /^make flashcards\b/i.test(content) ? 'Creating flashcards' : /^create a summary\b/i.test(content) ? 'Creating summary' : 'Thinking')
     setFailure(null)
     let targetId = activeChat?.id
     let localKey: string | undefined
@@ -77,32 +78,6 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     }
   }
 
-  async function createTest(subject: Subject, connectionId: string, activeChat?: Chat, draft = '', request?: string) {
-    if (busy.current) return
-    busy.current = true
-    setAction('test')
-    setFailure(null)
-    let targetId = activeChat?.id
-    try {
-      const target = await ensureChat(subject, 'Practice test', connectionId, activeChat, draft)
-      targetId = target.id
-      // Retrying the same request reuses its ID; a new request needs a new one.
-      const id = testRetry.current?.chatId === target.id && testRetry.current.request === request ? testRetry.current.id : crypto.randomUUID()
-      testRetry.current = { chatId: target.id, id, request }
-      await requestTest(target.id, { clientRequestId: id, request }, csrfToken)
-      const rows = await api.all<ApiMessage>(`/chats/${encodeURIComponent(target.id)}/messages`)
-      setChats(current => current.map(chat => chat.id === target.id ? {
-        ...chat, messages: rows.map(asMessage),
-      } : chat))
-      testRetry.current = null
-    } catch (cause) {
-      setFailure({ scope: targetId ?? scope, message: errorMessage(cause, 'Unable to create a practice test.') })
-    } finally {
-      busy.current = false
-      setAction(null)
-    }
-  }
-
   async function reconnectProject(chat: Chat, connectionId: string): Promise<boolean> {
     if (busy.current) return false
     busy.current = true
@@ -141,8 +116,27 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     }
   }
 
+  async function deleteChat(chat: Chat) {
+    if (busy.current) return false
+    busy.current = true
+    setAction('delete')
+    setDeletingChatId(chat.id)
+    try {
+      await api.request(`/chats/${encodeURIComponent(chat.id)}`, { method: 'DELETE' })
+      setChats(current => current.filter(item => item.id !== chat.id))
+      if (window.location.hash === `#/chat/${chat.id}`) window.location.hash = `/subject/${chat.subjectId}`
+      if (retry.current?.chatId === chat.id) retry.current = null
+      return true
+    } finally {
+      busy.current = false
+      setAction(null)
+      setDeletingChatId(null)
+    }
+  }
+
   return {
-    send, createTest, reconnectProject, toggleSaved, waitingChatId, pending: action !== null, creatingTest: action === 'test',
+    deleteChat, deletingChatId,
+    send, reconnectProject, toggleSaved, waitingChatId, loadingLabel, pending: action !== null,
     error: failure?.scope === scope ? failure.message : '',
   }
 }

@@ -6,10 +6,11 @@ import type { User } from '../api/types'
 
 const chatHref = (id: string) => `#/chat/${encodeURIComponent(id)}`
 
-export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading }: {
+export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading, onDelete, deletingChatId, pending }: {
   chats: Chat[]; activeId?: string; activeSubjectId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
   user: User
+  onDelete: (chat: Chat) => void; deletingChatId: string | null; pending: boolean
   subjects: Subject[]; onCreate: () => void; analytics: boolean; catalogLoading: boolean
 }) {
   const treeId = useId()
@@ -20,6 +21,9 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
   const pinned = groups.flatMap(group => group.chats.filter(chat => chat.saved))
   const hasPins = chats.some(chat => chat.saved)
   const pinsExpanded = !collapsed.includes('pinned')
+  const deleteButton = (chat: Chat) => <button type="button" className="icon-button delete-chat" disabled={pending} aria-label={`${deletingChatId === chat.id ? 'Deleting' : 'Delete chat'} ${chat.title}`} title="Delete chat" onClick={() => void onDelete(chat)}>
+    {deletingChatId === chat.id ? <span aria-hidden="true">…</span> : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>}
+  </button>
   return <>
     <div className="sidebar-brand">
       <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
@@ -35,7 +39,7 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
         </button>
         <div id={`${treeId}-pinned-list`} hidden={!pinsExpanded}>
           {pinned.length > 0 ? <ul className="chat-list">{pinned.map(chat => <li key={chat.id}>
-            <a href={chatHref(chat.id)} className={`chat-link${chat.id === activeId ? ' is-active' : ''}`} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>
+            <a href={chatHref(chat.id)} className={`chat-link${chat.id === activeId ? ' is-active' : ''}`} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>{deleteButton(chat)}
           </li>)}</ul> : <p className="pinned-empty">{hasPins && query ? 'No pinned chats match your search.' : 'Use the bookmark in a chat to pin it here.'}</p>}
         </div>
       </section>
@@ -54,7 +58,7 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
               <span className="subject-toggle-sign" aria-hidden="true">{expanded ? '−' : '+'}</span>
             </button>
           </div>
-          <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a></li>)}</ul>
+          <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>{deleteButton(chat)}</li>)}</ul>
         </section>
       })}
       {query && groups.every(group => group.chats.length === 0 && !group.subject.title.toLowerCase().includes(query)) && <p className="search-empty">No chats match “{search}”. Try a subject name.</p>}

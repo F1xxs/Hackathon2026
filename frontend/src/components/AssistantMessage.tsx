@@ -27,7 +27,8 @@ function useWave(length: number, animate: boolean): [number | undefined, boolean
 export default function AssistantMessage({ message, chatId, csrfToken, onAttempt, entering = false }: {
   message: Message; chatId: string; csrfToken: string; onAttempt: () => void; entering?: boolean
 }) {
-  const [waveMsPerChar, revealed] = useWave(message.text.length, entering)
+  const text = message.test?.question_text ?? message.text
+  const [waveMsPerChar, revealed] = useWave(text.length, entering)
   const articleRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const article = articleRef.current
@@ -36,7 +37,7 @@ export default function AssistantMessage({ message, chatId, csrfToken, onAttempt
   }, [entering])
   return <article ref={articleRef} className={`assistant-message${entering ? ' message-enter' : ''}`} aria-label="Lecly reply" aria-busy={!revealed}>
     <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Your study companion</span></div>
-    <div className="assistant-content"><MarkdownContent waveMsPerChar={waveMsPerChar}>{message.text}</MarkdownContent>
+    <div className="assistant-content"><MarkdownContent waveMsPerChar={waveMsPerChar}>{text}</MarkdownContent>
       {revealed && message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} onAttempt={onAttempt} />}
     </div>
   </article>

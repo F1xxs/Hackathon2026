@@ -78,7 +78,7 @@ export async function uploadMaterials(subjectId: string, files: File[], csrfToke
   return (await uploadFiles(subjectId, files, csrfToken)).results
 }
 
-export function removeFailedMaterial(subjectId: string, documentId: string, csrfToken: string): Promise<void> {
+export function removeMaterial(subjectId: string, documentId: string, csrfToken: string): Promise<void> {
   return apiRequest(`/api/subjects/${encodeURIComponent(subjectId)}/materials/${encodeURIComponent(documentId)}`, { method: 'DELETE', csrfToken })
 }
 

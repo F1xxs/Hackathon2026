@@ -1,6 +1,7 @@
 """Select verified teacher exercises before generating new practice."""
 
 import hashlib
+import re
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
@@ -58,6 +59,32 @@ def normalized(text: str) -> str:
     return " ".join(text.split())
 
 
+def question_key(text: str) -> str:
+    return normalized(text).casefold().rstrip(".?!")
+
+
+def usable_question(text: str) -> bool:
+    # Template variables require context that an answer card cannot supply.
+    return not re.search(r"<[A-Za-z]+_[\w]+>|\{\{[^}]+\}\}", text)
+
+
+def previous_questions(conn: Connection[DictRow], chat: dict) -> list[str]:
+    rows = conn.execute(
+        """SELECT q.public->>'question_text' AS text FROM test_presentations p
+        JOIN chats c ON c.id=p.chat_id
+        JOIN practice_questions q ON q.id=p.question_id AND q.version=p.question_version
+        WHERE c.user_id=%s AND c.subject_id=%s ORDER BY p.presented_at DESC LIMIT 50""",
+        (chat["user_id"], chat["subject_id"]),
+    ).fetchall()
+    result = []
+    remaining = 12000
+    for row in rows:
+        if len(row["text"]) <= remaining:
+            result.append(row["text"])
+            remaining -= len(row["text"])
+    return result
+
+
 def teacher_questions(
     conn: Connection[DictRow],
     chat: dict,
@@ -87,7 +114,13 @@ def teacher_questions(
     ).fetchall()
     valid = []
     seen = set()
+    previous = {question_key(text) for text in payload.get("previous_questions", [])}
     for row in rows:
+        if (
+            not usable_question(row["public"]["question_text"])
+            or question_key(row["public"]["question_text"]) in previous
+        ):
+            continue
         if passages and not any(
             p["document_id"] == row["public"]["source"]["material_id"]
             and normalized(row["public"]["question_text"]) in normalized(p["text"])
@@ -125,6 +158,7 @@ def teacher_questions(
                     "topics": payload["topics"],
                     "requested_topic_id": topic_id,
                     "passages": list(passages.values()),
+                    "previous_questions": payload.get("previous_questions", []),
                 },
             )
         )
@@ -149,6 +183,8 @@ def teacher_questions(
         passage = passages.get(item.source_chunk_id)
         if (
             not passage
+            or not usable_question(item.question_text)
+            or question_key(item.question_text) in previous
             or item.topic_id not in topic_ids
             or (topic_id and item.topic_id != topic_id)
         ):
@@ -208,10 +244,15 @@ def teacher_questions(
 
 
 def chat_questions(
-    conn: Connection[DictRow], chat: dict, reply: TutorReply, candidates: list[dict]
+    conn: Connection[DictRow],
+    chat: dict,
+    reply: TutorReply,
+    candidates: list[dict],
+    previous: list[str] | None = None,
 ) -> list[dict]:
     available = {q["id"]: q for q in candidates}
     selected = []
+    seen_text = {question_key(text) for text in previous or []}
     for question_id in reply.teacher_question_ids:
         if question_id not in available:
             raise ApiError(
@@ -219,14 +260,27 @@ def chat_questions(
                 "llm_unavailable",
                 "The tutor selected an unavailable question. Retry this request.",
             )
-        selected.append(available.pop(question_id))
+        candidate = available.pop(question_id)
+        text = candidate["public"]["question_text"]
+        if usable_question(text) and question_key(text) not in seen_text:
+            selected.append(candidate)
+            seen_text.add(question_key(text))
     for generated in reply.questions:
-        # Enforce teacher-first even if the model invents a question despite available candidates.
+        key = question_key(generated.question_text)
+        if not usable_question(generated.question_text) or key in seen_text:
+            continue
+        # A shared topic alone does not make a teacher exercise relevant to this request.
         candidate = next(
-            (q for q in available.values() if q["topic_id"] == generated.topic_id), None
+            (
+                q
+                for q in available.values()
+                if question_key(q["public"]["question_text"]) == key
+            ),
+            None,
         )
         if candidate:
             selected.append(available.pop(candidate["id"]))
         else:
             selected.append(save_question(conn, chat["subject_id"], generated))
+        seen_text.add(key)
     return selected

@@ -376,3 +376,34 @@ def test_extraction_does_not_repeat_preseeded_question_under_a_new_id(
         url, json={"client_request_id": "two", "source_preference": "course_material"}
     )
     assert second.status_code == 404
+
+
+def test_recent_exercises_are_not_reused_across_own_chats(client, monkeypatch):
+    cid, _, chunk = setup_exercise(client)
+    fresh = {**QUESTION, "question_text": "Differentiate x cubed.", "rubric": "The derivative is 3x squared."}
+    tutor_calls = []
+
+    def complete(self, task, payload):
+        if task == "extract_questions":
+            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+        tutor_calls.append(payload)
+        if not payload["previous_questions"]:
+            return {"content": "Try this.", "teacher_question_ids": [payload["teacher_questions"][0]["id"]]}
+        assert QUESTION["question_text"] in payload["previous_questions"]
+        assert payload["teacher_questions"] == []
+        return {"content": "Try a different exercise.", "questions": [QUESTION, fresh, fresh]}
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    first = client.post(f"/api/chats/{cid}/messages", json={"content": "Create a test.", "client_message_id": "first"})
+    assert first.status_code == 201, first.text
+    second_chat = chat(client)
+    second = client.post(f"/api/chats/{second_chat}/messages", json={"content": "Create a test.", "client_message_id": "second"})
+    assert second.status_code == 201, second.text
+    history = client.get(f"/api/chats/{second_chat}/messages").json()["items"]
+    assert [m["test"]["question_text"] for m in history if m["test"]] == [fresh["question_text"]]
+    other = login_as(client, "other@example.edu")
+    enroll(client, other)
+    other_chat = chat(client)
+    response = client.post(f"/api/chats/{other_chat}/messages", json={"content": "Create a test.", "client_message_id": "other"})
+    assert response.status_code == 201, response.text
+    assert tutor_calls[-1]["previous_questions"] == []

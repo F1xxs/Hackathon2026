@@ -1,0 +1,15 @@
+.delete-confirmation { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-background); color: var(--color-text); box-shadow: 0 12px 40px var(--color-shadow); overscroll-behavior: contain; }
+.delete-confirmation::backdrop { background: var(--color-backdrop); }
+.delete-confirmation-content { padding: 24px; }
+.delete-confirmation h2 { margin: 0 0 16px; font-size: 23px; font-weight: 600; }
+.delete-confirmation p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--color-muted); overflow-wrap: anywhere; }
+.delete-confirmation .delete-confirmation-name { margin-bottom: 12px; font-weight: 600; color: var(--color-text); }
+.delete-confirmation .delete-confirmation-error { margin-top: 16px; color: var(--color-error); }
+.delete-confirmation-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--color-border); }
+.delete-confirmation-actions .text-button { min-height: 44px; padding: 10px 16px; }
+.delete-confirmation-submit { background: var(--color-error); color: var(--color-background); }
+.delete-confirmation-submit:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, var(--color-text)); }
+@media (max-width: 760px) {
+  .delete-confirmation-content { padding: 20px; }
+  .delete-confirmation-actions { padding: 14px 20px; }
+}

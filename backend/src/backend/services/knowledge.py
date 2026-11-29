@@ -321,7 +321,7 @@ class KnowledgeService:
         document_id: UUID,
         *,
         collection: str | None = None,
-        failed_only: bool = False,
+        finished_only: bool = False,
     ) -> None:
         with self.database.connection() as conn:
             row = conn.execute(
@@ -330,8 +330,8 @@ class KnowledgeService:
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "Document not found")
-            if failed_only and row["status"] != "failed":
-                raise HTTPException(409, "Only failed sources can be removed here")
+            if finished_only and row["status"] not in ("failed", "ready"):
+                raise HTTPException(409, "Only ready or failed sources can be removed here")
             if row["status"] == "processing":
                 raise HTTPException(
                     409, "Wait for indexing to finish before deleting this document"
