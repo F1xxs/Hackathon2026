@@ -121,10 +121,19 @@ export function InsightsSection({
         </p>
       )}
 
-      {insights.status === 'failed' && onGenerateSuggestions && (
+      {onGenerateSuggestions && (
         <div className="stats-insights__retry">
-          <button type="button" className="text-button" disabled={generating} onClick={onGenerateSuggestions}>
-            {generating ? 'Generating…' : 'Generate suggestions'}
+          <button
+            type="button"
+            className="text-button"
+            disabled={generating || insights.status === 'pending'}
+            onClick={onGenerateSuggestions}
+          >
+            {generating || insights.status === 'pending'
+              ? 'Generating…'
+              : summary
+                ? 'Regenerate suggestions'
+                : 'Generate suggestions'}
           </button>
           {generateError && <p className="chat-error" role="alert">{generateError}</p>}
         </div>
