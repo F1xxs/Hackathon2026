@@ -21,6 +21,7 @@ import {
   type WeekCount,
 } from './format'
 import { ActivitySection } from './sections/ActivitySection'
+import { AnalyticsAssistant } from './sections/AnalyticsAssistant'
 import { ClustersSection } from './sections/ClustersSection'
 import { InsightsSection } from './sections/InsightsSection'
 import { KpiTiles } from './sections/KpiTiles'
@@ -155,6 +156,8 @@ export function StatisticsPage({ csrfToken }: { csrfToken: string }) {
           <>
             {!USE_MOCKS && <StatisticsCleanup key={subject.id} subject={subject} csrfToken={csrfToken} onCleared={() => setRevision(value => value + 1)} />}
             <SubjectDashboard key={`${subject.id}:${revision}`} subjectId={subject.id} weeks={weeks} tab={tab} />
+            {/* A new conversation per subject and period: answers are tied to that data. */}
+            <AnalyticsAssistant key={`${subject.id}:${weeks}:${revision}`} subjectId={subject.id} subjectName={subject.name} weeks={weeks} csrfToken={csrfToken} />
           </>
         )}
       </div>

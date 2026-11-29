@@ -71,3 +71,9 @@ class InsightText(LLMOutput):
     topics_with_stronger_understanding: list[InsightItem] = Field(
         default_factory=list, max_length=20
     )
+
+
+class AnalyticsReply(LLMOutput):
+    """Answer of the teacher-facing analytics assistant."""
+
+    content: str = Field(min_length=1, max_length=8000)

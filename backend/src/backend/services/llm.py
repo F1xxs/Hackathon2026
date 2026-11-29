@@ -8,6 +8,7 @@ from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.prompts import LLMTask, instructions_for
 from backend.schemas.llm import (
+    AnalyticsReply,
     Classification,
     ExtractedQuestions,
     GeneratedQuestion,
@@ -60,6 +61,11 @@ class LLM:
     def complete(
         self, task: Literal["extract_questions"], payload: dict
     ) -> ExtractedQuestions: ...
+
+    @overload
+    def complete(
+        self, task: Literal["analytics_chat"], payload: dict
+    ) -> AnalyticsReply: ...
 
     def complete(self, task: LLMTask, payload: dict) -> BaseModel:
         contract = TASK_CONTRACTS[task]

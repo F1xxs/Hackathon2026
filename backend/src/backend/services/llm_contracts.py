@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from backend.prompts import LLMTask
 from backend.schemas.llm import (
+    AnalyticsReply,
     Classification,
     ExtractedQuestions,
     GeneratedQuestion,
@@ -20,6 +21,7 @@ GRADE_MAX_TOKENS = 1_024
 CLASSIFICATION_MAX_TOKENS = 1_024
 INSIGHTS_MAX_TOKENS = 2_048
 EXTRACTION_MAX_TOKENS = 8_192
+ANALYTICS_CHAT_MAX_TOKENS = 8_192  # long statistics payloads; the model may also reason first
 
 
 @dataclass(frozen=True)
@@ -35,4 +37,5 @@ TASK_CONTRACTS: dict[LLMTask, LLMTaskContract] = {
     "classify": LLMTaskContract(Classification, CLASSIFICATION_MAX_TOKENS),
     "insights": LLMTaskContract(InsightText, INSIGHTS_MAX_TOKENS),
     "extract_questions": LLMTaskContract(ExtractedQuestions, EXTRACTION_MAX_TOKENS),
+    "analytics_chat": LLMTaskContract(AnalyticsReply, ANALYTICS_CHAT_MAX_TOKENS),
 }

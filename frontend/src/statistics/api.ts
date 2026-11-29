@@ -4,6 +4,7 @@
 import { buildMockActivity, buildMockTests } from './mockData'
 import { getSubjectMock, mockSubjects } from './mockSubjects'
 import { apiRequest } from '../api/http'
+import { browserTimezone } from './format'
 import type {
   AnalyticsResponse,
   Dashboard,
@@ -26,6 +27,34 @@ export async function clearStatistics(subjectId: string, before: string, csrfTok
   await apiRequest(`/api/subjects/${encodeURIComponent(subjectId)}/analytics?${new URLSearchParams({ before })}`, {
     method: 'DELETE', csrfToken,
   })
+}
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/**
+ * Teacher-only chat about this subject's statistics for `period`. The backend
+ * answers from aggregated data only; the client keeps the conversation.
+ */
+export async function askAnalyticsAssistant(
+  subjectId: string,
+  period: Period,
+  messages: AssistantTurn[],
+  csrfToken: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (USE_MOCKS) {
+    await delay(900, signal)
+    return 'In this sample, **Derivatives** needs the most attention: first-try accuracy is lowest there and the chain rule is the most frequent question. Consider a short worked example on recognising composite functions.'
+  }
+  const search = new URLSearchParams({ from: period.from, to: period.to })
+  const reply = await apiRequest<{ content: string }>(
+    `/api/subjects/${encodeURIComponent(subjectId)}/analytics/assistant?${search}`,
+    { method: 'POST', body: { messages, timezone: browserTimezone() }, csrfToken, signal },
+  )
+  return reply.content
 }
 
 export class StatsApiError extends Error {

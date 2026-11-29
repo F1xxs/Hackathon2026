@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Query, Request, Response
 from psycopg import Connection
 from psycopg.rows import DictRow
-from pydantic import AwareDatetime, BeforeValidator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, field_validator
 
 from backend.api.accounts import CurrentUser, subject_access
 from backend.core.helpers import ApiError, database, now, paginate
@@ -498,3 +498,66 @@ def dashboard(
             "insights": insights,
         }
     )
+
+
+class AssistantTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AssistantChat(BaseModel):
+    """The conversation so far; the client keeps it, the last turn is the question."""
+
+    messages: list[AssistantTurn] = Field(min_length=1, max_length=20)
+    timezone: str = "UTC"
+
+    @field_validator("messages")
+    @classmethod
+    def ends_with_question(cls, value: list[AssistantTurn]) -> list[AssistantTurn]:
+        if value[-1].role != "user" or not value[-1].content.strip():
+            raise ValueError("The last message must be the teacher's question")
+        return value
+
+
+class AssistantReply(BaseModel):
+    content: str
+
+
+@router.post("/analytics/assistant", response_model=AssistantReply)
+def analytics_assistant(
+    subject_id: str,
+    body: AssistantChat,
+    request: Request,
+    user: CurrentUser,
+    p: PeriodDep,
+) -> dict:
+    """Teacher-only chat about this subject's aggregated statistics for the period.
+
+    The model sees the same aggregates as the dashboard, never student identities
+    or raw conversations. Nothing is stored; the client sends the history.
+    """
+    zone(body.timezone)
+    s = snapshot(request, user, subject_id, p)
+    with database(request).connection() as conn:
+        subject = conn.execute(
+            "SELECT name FROM subjects WHERE id=%s", (subject_id,)
+        ).fetchone()
+        insights = insights_data(conn, subject_id, p)
+    statistics = {
+        "topics": s.topic_data(),
+        "frequent_questions": s.cluster_data()[:30],
+        "tests": s.test_data(),
+        "test_questions": s.question_data()[:30],
+        "weekly_activity": s.activity("week", body.timezone),
+        "ai_summary": insights if insights["status"] == "ready" else None,
+    }
+    reply = request.app.state.llm.complete(
+        "analytics_chat",
+        {
+            "subject_name": subject["name"] if subject else subject_id,
+            "period": {"from": p.start, "to": p.end},
+            "statistics": statistics,
+            "conversation": [turn.model_dump() for turn in body.messages],
+        },
+    )
+    return {"content": reply.content}
