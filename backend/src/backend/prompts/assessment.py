@@ -13,7 +13,10 @@ QUESTION = (
     'with concrete values. Do not reuse an exercise merely because it shares a broad topic. '
     'When a supplied source_images illustration directly supports the question, include its exact '
     'URL in image_urls (a list of at most three URLs) and explain what to observe in question_text. '
-    'Never invent URLs or rely on image details not described by the supplied context.'
+    'Never invent URLs or rely on image details not described by the supplied context. '
+    'Options will be shuffled and labeled by the app. Do not prefix option text with letters '
+    'or refer to option letters or positions in questions, answers or rubrics. Write independent '
+    'options; avoid "all of the above", "both A and B" and similar positional answers.'
 )
 
 GRADE = (
@@ -24,6 +27,10 @@ GRADE = (
     'For single_choice, use the supplied answer_key and verified_result as authoritative: '
     'identify the correct answer by its option text, explain why it is correct, and briefly '
     'explain why each other option does not fit, explicitly addressing the selected answer. '
+    'Use option_labels to name choices consistently as "Option A", "Option B", etc., followed '
+    'by their answer text. Option IDs are internal identifiers, not display letters; the '
+    'options have been shuffled. Ignore outdated letter references in the rubric and use the '
+    'supplied mapping. Never use (a), (A), A), or the copyright symbol as option labels. '
     'Give useful explanations for correct submissions too. For free_text, explain what was '
     'right or missing and show the expected reasoning or answer. Avoid generic feedback '
     'such as "revisit the rule" or asking the student to explain instead. '

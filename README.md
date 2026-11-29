@@ -43,6 +43,9 @@ inside its practice question panel instead of adding a chat message.
 After a multiple-choice submission, the tutor explains the concept, correct answer,
 and alternatives. Correctness is checked against the saved answer key; if explanation
 generation fails, feedback shows the correct answer and saved grading guidance.
+New tests shuffle independent answer options once and save that order for replays,
+reloads, and grading. Existing tests and source answers that refer to other option
+positions keep their original order.
 New messages appear immediately,
 with a typing indicator and a short reply entrance animation; reduced motion is
 respected. Subject links open a subject, and separate controls fold its chat list.
@@ -254,6 +257,10 @@ in [compose.yaml](compose.yaml).
 
 - Use TypeScript for frontend code and type hints for Python.
 - Keep behavior in focused modules and data contracts in schemas/types.
+- Label multiple-choice answers consistently as **Option A**, **Option B**, etc.,
+  using their saved display order, including in explanations. Option IDs are internal
+  identifiers. Avoid parenthesized letters or copyright symbols as labels; see
+  [practice option handling](backend/src/backend/services/practice_options.py).
 - Use descriptive Conventional Commits, such as `feat(auth): add registration`
   or `fix(chat): preserve retry IDs`. Explain non-obvious decisions.
 

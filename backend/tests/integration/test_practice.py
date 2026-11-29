@@ -305,3 +305,51 @@ def test_single_choice_grading_survives_unavailable_explanations(client, monkeyp
     assert response.json()["result"] == "incorrect"
     assert "2x" in response.json()["feedback"]
     assert client.get(f"{base}/messages").json()["items"] == before
+
+
+@pytest.mark.parametrize("source", ["course_material", "ai_generated"])
+def test_shuffled_choices_stay_consistent_in_replays_history_and_grading(
+    client, monkeypatch, source
+):
+    from unittest.mock import Mock
+
+    enroll(client, login_as(client))
+    cid = chat(client)
+    material_question(client)
+    random = Mock()
+    random.shuffle.side_effect = lambda items: items.reverse()
+    monkeypatch.setattr("backend.services.practice_options.SystemRandom", lambda: random)
+
+    def complete(self, task, payload):
+        if task == "question":
+            return GeneratedQuestion(
+                topic_id="topic_derivatives",
+                question_text="What is the derivative of x²?",
+                answer_type="single_choice",
+                options=[{"id": "a", "text": "x"}, {"id": "b", "text": "2x"}],
+                answer_key="b",
+                rubric="The power rule gives 2x.",
+            )
+        assert task == "grade"
+        assert [o["id"] for o in payload["question"]["options"]] == ["b", "a"]
+        assert payload["option_labels"] == {"b": "Option A", "a": "Option B"}
+        return Grade(result="correct", feedback="Option A is 2x, by the power rule.")
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    base = f"/api/chats/{cid}"
+    body = {"client_request_id": "shuffle", "source_preference": source}
+    created = client.post(f"{base}/tests", json=body)
+    assert created.status_code == 201, created.text
+    shown = created.json()
+    assert [o["id"] for o in shown["options"]] == ["b", "a"]
+    assert client.post(f"{base}/tests", json=body).json() == shown
+    test_url = f"{base}/tests/{shown['test_id']}"
+    assert client.get(test_url).json()["test"] == shown
+    assert client.get(f"{base}/messages").json()["items"][-1]["test"] == shown
+    graded = client.post(
+        f"{test_url}/attempts",
+        json={"client_attempt_id": "shuffled-answer", "answer": {"selected_option_id": "b"}},
+    )
+    assert graded.status_code == 201, graded.text
+    assert graded.json()["result"] == "correct"
+    assert "Option A" in graded.json()["feedback"]

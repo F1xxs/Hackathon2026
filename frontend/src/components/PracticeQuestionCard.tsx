@@ -75,9 +75,9 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
     {question.image_urls?.map(url => <SourceIllustration key={url} src={url} alt="Context for this practice question" />)}
     <form onSubmit={submit}>
       {question.answer_type === 'single_choice' ? <div className="question-options" role="radiogroup" aria-label="Answer options">
-        {question.options.map(option => <label className="question-option" key={option.id}>
+        {question.options.map((option, index) => <label className="question-option" key={option.id}>
           <input type="radio" name="option" value={option.id} checked={shownOptionId === option.id} disabled={answered} onChange={() => setSelectedOptionId(option.id)} />
-          <span>{option.text}</span>
+          <span><strong>Option {String.fromCharCode(65 + index)}:</strong> {option.text}</span>
         </label>)}
       </div> : <textarea className="question-text-answer" rows={3} placeholder="Type your answer…" value={shownText} disabled={answered} onChange={event => setText(event.target.value)} />}
       {!answered && <button type="submit" className="new-chat question-submit" disabled={pending || !answerOf(question, selectedOptionId, text)}>{pending ? 'Submitting…' : 'Submit answer'}</button>}

@@ -57,5 +57,23 @@ def test_choice_explanation_failure_keeps_grade_and_saved_explanation(
     grade = single_choice_grade(llm, question, {"selected_option_id": selected})
 
     assert grade.result == result
-    assert "**Correct answer:** 2x" in grade.feedback
+    assert "**Correct answer:** Option B — 2x" in grade.feedback
     assert question["rubric"] in grade.feedback
+
+
+def test_explanation_uses_display_labels_after_shuffling(question):
+    question["public"]["options"].reverse()
+    llm = Mock()
+    llm.complete.return_value = Grade(
+        result="correct",
+        feedback="Option (a) is 2x; option (b) is missing the factor 2.",
+    )
+
+    grade = single_choice_grade(llm, question, {"selected_option_id": "b"})
+
+    assert grade.result == "correct"
+    assert grade.feedback == "Option A is 2x; Option B is missing the factor 2."
+    assert llm.complete.call_args.args[1]["option_labels"] == {
+        "b": "Option A",
+        "a": "Option B",
+    }

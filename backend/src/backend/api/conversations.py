@@ -36,6 +36,7 @@ from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
 from backend.services.material_images import source_image_context
 from backend.services.practice_grading import single_choice_grade
+from backend.services.practice_options import option_order, presented_question
 from backend.services.practice_questions import save_question, teacher_questions, chat_questions, previous_questions
 
 logger = logging.getLogger(__name__)
@@ -233,6 +234,9 @@ def present(
     request_body: dict,
     client_id: str | None,
 ) -> dict:
+    if question["public"]["answer_type"] == "single_choice":
+        # Keep presentation metadata with the request, without changing its public shape.
+        request_body = {**request_body, "_option_order": option_order(question["public"])}
     row = conn.execute(
         """INSERT INTO test_presentations(id,chat_id,question_id,question_version,client_request_id,request)
         VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
@@ -251,7 +255,7 @@ def present(
 
 def public_test(presentation: dict, question: dict) -> dict:
     return {
-        **question["public"],
+        **presented_question(question["public"], presentation["request"]),
         "test_id": presentation["id"],
         "question_id": question["id"],
         "question_version": question["version"],
@@ -272,7 +276,10 @@ def load_test(conn: Connection[DictRow], chat_id: str, test_id: str) -> tuple[di
     ).fetchone()
     if not question:
         raise ApiError(404, "not_found", "Test not found.")
-    return presentation, question
+    return presentation, {
+        **question,
+        "public": presented_question(question["public"], presentation["request"]),
+    }
 
 
 def attempt_public(row: dict) -> dict:
@@ -575,7 +582,8 @@ def new_test(
             (chat_id, body.client_request_id),
         ).fetchone()
         if old:
-            if old["request"] != body.stored():
+            stored_request = {k: v for k, v in old["request"].items() if k != "_option_order"}
+            if stored_request != body.stored():
                 raise ApiError(
                     409,
                     "idempotency_conflict",
