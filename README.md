@@ -29,6 +29,22 @@ the subject for everyone after a warning dialog. This removes enrollments, all c
 uploaded originals. Accounts, connected projects and other subjects are kept. Busy chats
 or uploads must finish before deletion; failed original-file cleanup is retried by the
 index worker and on backend startup.
+Each saved source in the subject editor includes its own expandable correctness
+review, covering existing and new indexed teacher files, pasted notes, and imported
+website snapshots. Each source gets
+passage analysis and quoted findings ranked from insignificant typos through minor,
+moderate, serious, and critical educational errors, with suggested corrections and
+uncertainty labels. Each finding previews the exact replacement; **Apply correction**
+saves it to the source's extracted study text, replaces every matching occurrence,
+reindexes it for students, and starts a fresh review. Uploaded originals and their
+layout stay unchanged. Stale or repeated correction requests are rejected.
+Reviews use the configured LLM (or a separate review model), resume from saved passage progress,
+and can be retried after failure. Progress shows the number of reviewed passages;
+provider timeouts and configuration failures include actionable feedback. Findings
+that cannot be matched to the source are excluded with a passage verification warning. See
+[review time limits](backend/docs/environment.md#retrieval-and-llm). They cover extracted text (including available image
+descriptions), not independently verified references or guaranteed correctness; bookmark
+metadata alone is not reviewed. Background workers must be enabled.
 The subject editor can delete ready or failed sources using ×. Refresh reloads processing
 statuses; it does not retry a failed indexing job.
 Students and teachers can chat within their own subjects and delete their chats

@@ -1,12 +1,15 @@
 """Teacher-owned course material uploads, scoped to the teacher's own subject."""
 
+from datetime import datetime
+from uuid import UUID
 from typing import Annotated
 
 from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, require_role, subject_access
-from backend.core.helpers import database
+from backend.core.helpers import ApiError, database
+from backend.schemas.material_review import MaterialReview
 from backend.schemas.knowledge import (
     LinkBatch,
     LinkCheckResponse,
@@ -20,6 +23,7 @@ from backend.schemas.knowledge import (
 from backend.services.extraction import MAX_EXTRACTED_TEXT_CHARS, LinkFetchError
 from backend.services.website_import import fetch_website
 from backend.services.knowledge import KnowledgeService
+from backend.services.material_corrections import apply_material_correction
 
 router = APIRouter(
     prefix="/api/subjects/{subject_id}",
@@ -100,3 +104,80 @@ def check_links(
         subject = subject_access(conn, subject_id, user, "teacher", lock=True)
         knowledge: KnowledgeService = request.app.state.knowledge
         return LinkCheckResponse(results=knowledge.check_links(subject["collection"]))
+
+
+@router.get("/material-reviews")
+def material_reviews(
+    subject_id: str, request: Request, user: CurrentUser
+) -> list[MaterialReview]:
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+        rows = conn.execute(
+            """
+            SELECT d.id AS document_id, d.chunk_count AS total_passages, d.corrections AS applied_changes,
+                jsonb_array_length(d.corrections) AS applied_corrections,
+                CASE WHEN d.kind='link' OR d.status='failed' THEN 'unavailable'
+                    WHEN d.status<>'ready' THEN 'waiting'
+                    WHEN r.document_id IS NULL OR r.source_updated_at<>d.updated_at THEN 'queued'
+                    ELSE r.status END AS status,
+                CASE WHEN d.status='ready' AND r.source_updated_at=d.updated_at
+                    THEN r.sections ELSE '[]'::jsonb END AS sections,
+                CASE WHEN r.source_updated_at=d.updated_at THEN r.error END AS error,
+                r.updated_at
+            FROM documents d LEFT JOIN material_reviews r ON r.document_id=d.id
+            WHERE d.collection=%s ORDER BY d.id
+        """,
+            (subject["collection"],),
+        ).fetchall()
+    return [MaterialReview.model_validate(row) for row in rows]
+
+
+@router.post("/materials/{document_id}/review/retry", status_code=202)
+def retry_material_review(
+    subject_id: str, document_id: UUID, request: Request, user: CurrentUser
+) -> dict[str, str]:
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher")
+        row = conn.execute(
+            """
+            UPDATE material_reviews r SET status='queued', error=NULL, updated_at=now()
+            FROM documents d WHERE d.id=r.document_id AND d.id=%s
+                AND d.collection=%s AND r.status='failed' AND d.status='ready'
+            RETURNING r.document_id
+        """,
+            (document_id, subject["collection"]),
+        ).fetchone()
+        if row is None:
+            raise ApiError(
+                409,
+                "review_not_retryable",
+                "Only a failed review of an available source can be retried.",
+            )
+    return {"status": "queued"}
+
+
+class ApplyCorrection(BaseModel):
+    review_updated_at: datetime
+    ordinal: int = Field(ge=0)
+    issue_index: int = Field(ge=0)
+
+
+@router.post("/materials/{document_id}/review/apply", status_code=202)
+def apply_correction(
+    subject_id: str,
+    document_id: UUID,
+    body: ApplyCorrection,
+    request: Request,
+    user: CurrentUser,
+) -> dict[str, str]:
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user, "teacher", lock=True)
+        apply_material_correction(
+            conn,
+            subject["collection"],
+            document_id,
+            body.review_updated_at,
+            body.ordinal,
+            body.issue_index,
+        )
+    return {"status": "queued"}

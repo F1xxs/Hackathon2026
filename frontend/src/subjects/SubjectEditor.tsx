@@ -7,6 +7,8 @@ import type { Subject } from '../study-data'
 import { deleteSubject, getJoinCode, listMaterials, previewLink, removeMaterial, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
+import MaterialReviewDetails from './MaterialReviews'
+import { useMaterialReviews } from './materialReviewState'
 import { websiteSourceFile } from './websiteSource'
 import { Illustration } from '../chat/SourceIllustration'
 
@@ -48,6 +50,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onDeleted, 
   const nameRef = useRef<HTMLInputElement>(null)
   const linkChecks = useRef(new Map<string, AbortController>())
   const savedId = saved?.id
+  const reviewActions = useMaterialReviews(savedId, materials, csrfToken, () => setAttempt(value => value + 1), attempt)
   const pendingLinks = links.filter(link => link.title.trim() || link.url.trim())
   const checkingLinks = links.some(link => link.preview?.status === 'checking')
   const dirty = name.trim() !== saved?.title || files.length > 0 || !!text.trim() || !!textTitle.trim() || pendingLinks.length > 0
@@ -257,10 +260,13 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onDeleted, 
         </fieldset>
         {saved && <section className="saved-sources" aria-labelledby="saved-sources-title">
           <div className="source-list-heading"><h3 id="saved-sources-title">Saved sources</h3><button className="text-button" type="button" disabled={loading || pending || !!removingId} onClick={() => { setLoading(true); setMaterialsError(''); setAttempt(value => value + 1) }}>Refresh</button></div>
+          <p className="editor-description">Open a source’s correctness review below to see findings and apply suggested corrections.</p>
+          {reviewActions.notice && <p role="status">{reviewActions.notice}</p>}
+          {reviewActions.error && <p className="editor-error" role="alert">{reviewActions.error}</p>}
           {loading && materials.length === 0 && <p role="status">Loading sources…</p>}
           {materialsError && <p className="editor-error" role="alert">{materialsError}</p>}
           {!loading && !materialsError && materials.length === 0 && <p className="source-empty">No saved sources yet.</p>}
-          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{(item.status === 'failed' || item.status === 'ready') && <button type="button" className="icon-button remove-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Delete source'} ${item.filename ?? item.title}`} title="Delete source" onClick={() => setSourceToDelete(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}</li>)}</ul>
+          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{(item.status === 'failed' || item.status === 'ready') && <button type="button" className="icon-button remove-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Delete source'} ${item.filename ?? item.title}`} title="Delete source" onClick={() => setSourceToDelete(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}<MaterialReviewDetails material={item} actions={reviewActions} /></li>)}</ul>
         </section>}
         {saved && <section className="subject-delete-section" aria-labelledby="delete-subject-title">
           <div><h3 id="delete-subject-title">Delete subject</h3><p className="editor-description">Permanently remove this subject and its data for every enrolled student.</p></div>

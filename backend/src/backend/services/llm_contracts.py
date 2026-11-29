@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from backend.prompts import LLMTask
+from backend.schemas.material_review import MaterialReviewReply
 from backend.schemas.llm import (
     AnalyticsReply,
     Classification,
@@ -31,6 +32,7 @@ class LLMTaskContract:
 
 
 TASK_CONTRACTS: dict[LLMTask, LLMTaskContract] = {
+    "material_review": LLMTaskContract(MaterialReviewReply, 3072),
     "tutor": LLMTaskContract(TutorReply, TUTOR_MAX_TOKENS),
     "question": LLMTaskContract(GeneratedQuestion, QUESTION_MAX_TOKENS),
     "grade": LLMTaskContract(Grade, GRADE_MAX_TOKENS),

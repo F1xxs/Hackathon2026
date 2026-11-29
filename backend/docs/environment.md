@@ -45,6 +45,15 @@ selected model; the sample environment leaves provider endpoints blank.
 | `LLM_API_KEY` | Empty | Bearer token for tutor, assessment, summary, and watchdog calls. |
 | `LLM_MODEL` | Empty | Default LLM model. |
 | `LLM_TIMEOUT_SECONDS` | `45` | Timeout for one LLM request. |
+| `MATERIAL_REVIEW_MODEL` | Empty | Optional faster model for material reviews, on the same provider. Empty uses `LLM_MODEL`. |
+| `MATERIAL_REVIEW_TIMEOUT_SECONDS` | `30` | Shared time allowance for a passage review and any validation repair. Completed passages remain saved after failure. |
+
+Material reviews use concise JSON responses with the schema supplied in the instructions.
+For DeepSeek V4/V3.1/V3.2 models, review calls disable thinking mode to avoid spending
+this allowance on extended reasoning, and request low reasoning effort as a gateway
+fallback. GPT-OSS review calls also request low reasoning effort. Some gateways ignore
+these controls; choose a faster `MATERIAL_REVIEW_MODEL` they support in that case.
+Other tutor tasks retain their provider behavior.
 
 JSON mode is required. Project chat and watchdog verification also require function
 tool calling.

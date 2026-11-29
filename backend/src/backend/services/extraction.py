@@ -264,4 +264,24 @@ def document_chunks(
             MAX_EXTRACTED_TEXT_CHARS,
             vision,
         )
-    return split_chunks(pages, settings.chunk_size, settings.chunk_overlap)
+
+    def corrected_pages() -> Iterator[TextChunk]:
+        total = 0
+        corrections = document.get("corrections", [])
+        matched = [False] * len(corrections)
+        for page in pages:
+            text = page.text
+            for index, correction in enumerate(corrections):
+                if correction["quote"] in text:
+                    matched[index] = True
+                text = text.replace(correction["quote"], correction["replacement"])
+            total += len(text)
+            if total > MAX_EXTRACTED_TEXT_CHARS:
+                raise ValueError("Corrected text exceeds the maximum character limit")
+            yield TextChunk(text, page.page)
+        if not all(matched):
+            raise ValueError(
+                "A saved correction no longer matches the extracted source text"
+            )
+
+    return split_chunks(corrected_pages(), settings.chunk_size, settings.chunk_overlap)

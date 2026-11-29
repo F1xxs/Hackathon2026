@@ -85,7 +85,7 @@
 .source-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .source-empty { padding: 14px 0; color: var(--color-muted); font-size: 13px; }
 .source-list { list-style: none; padding: 0; margin: 8px 0 0; }
-.source-list li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--color-border); }
+.source-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: start; gap: 12px; padding: 14px 0; border-top: 1px solid var(--color-border); }
 .source-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .source-list strong, .source-list a { font-size: 13px; font-weight: 600; }
 .source-list a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
@@ -119,3 +119,12 @@
 .website-image-preview .source-illustration img { display: block; max-width: 100%; max-height: 240px; margin: 0 auto; object-fit: contain; }
 .website-image-preview figcaption { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.6; color: var(--color-muted); overflow-wrap: anywhere; }
 .website-image-preview figcaption strong { color: var(--color-text); }
+
+.material-review { grid-column: 1 / -1; margin-top: 0; border: 1px solid var(--color-border); border-radius: 10px; padding: 12px; overflow-wrap: anywhere; }
+.material-review > summary { cursor: pointer; min-height: 44px; }
+.material-review > summary > span { display: block; margin-top: 4px; font-size: 0.85rem; }
+.material-review p { line-height: 1.6; white-space: pre-wrap; }
+.material-review-issue { border-top: 1px solid var(--color-border); margin-top: 14px; }
+.material-review-issue blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid currentColor; white-space: pre-wrap; }
+.review-severity { text-transform: capitalize; }
+.review-severity.serious, .review-severity.critical { color: var(--color-error); }

@@ -78,7 +78,8 @@ class Database:
                     UNIQUE (collection, url)
                 )
             """)
-            conn.execute(sql.SQL("""
+            conn.execute(
+                sql.SQL("""
                 CREATE TABLE IF NOT EXISTS chunks (
                     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                     document_id uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -88,7 +89,8 @@ class Database:
                     embedding vector({dimensions}) NOT NULL,
                     UNIQUE (document_id, ordinal)
                 )
-            """).format(dimensions=sql.Literal(self.settings.embedding_dimensions)))
+            """).format(dimensions=sql.Literal(self.settings.embedding_dimensions))
+            )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS documents_collection_id ON documents(collection, id)"
             )
@@ -97,4 +99,22 @@ class Database:
             )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops)"
+            )
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS material_reviews (
+                    document_id uuid PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+                    source_updated_at timestamptz NOT NULL,
+                    status text NOT NULL DEFAULT 'queued'
+                        CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
+                    next_ordinal integer NOT NULL DEFAULT 0,
+                    sections jsonb NOT NULL DEFAULT '[]',
+                    error text,
+                    job_token uuid,
+                    updated_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+
+            conn.execute(
+                "ALTER TABLE documents ADD COLUMN IF NOT EXISTS corrections jsonb NOT NULL DEFAULT '[]'"
             )

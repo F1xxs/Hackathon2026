@@ -8,4 +8,6 @@ class LLMSettings(BaseModel):
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
     llm_timeout_seconds: float = Field(default=45, ge=1, le=120)
+    material_review_model: str = ""
+    material_review_timeout_seconds: float = Field(default=30, ge=5, le=120)
     tutor_persona: Literal["encouraging", "sarcastic", "yoda"] = "encouraging"

@@ -1,10 +1,12 @@
 import json
 import logging
+from time import monotonic
 
 import httpx
 
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
+from backend.prompts import LLMTask
 
 
 logger = logging.getLogger(__name__)
@@ -33,23 +35,34 @@ class LLMTransport:
         *,
         response_format: dict,
         max_tokens: int,
+        task: LLMTask | None = None,
+        deadline: float | None = None,
     ) -> str:
-        self._ensure_configured()
+        self._ensure_configured(task)
         request_messages = messages
         request_format = response_format
         strict_schema = response_format.get("type") == "json_schema"
-        if strict_schema and self._json_schema_supported is False:
+        # Some compatible providers accept json_schema while silently ignoring it.
+        # Reviews use portable JSON mode with the schema in the system instructions.
+        if strict_schema and (
+            task == "material_review" or self._json_schema_supported is False
+        ):
             request_messages, request_format = self._json_object_fallback(
                 messages, response_format
             )
 
         stage = "provider_request"
         try:
-            response = self._post(request_messages, request_format, max_tokens)
-            if (
-                request_format.get("type") == "json_schema"
-                and self._schema_format_rejected(response)
-            ):
+            response = self._post(
+                request_messages,
+                request_format,
+                max_tokens,
+                task=task,
+                deadline=deadline,
+            )
+            if request_format.get(
+                "type"
+            ) == "json_schema" and self._schema_format_rejected(response):
                 logger.info(
                     "LLM provider rejected json_schema; using json_object fallback"
                 )
@@ -57,7 +70,13 @@ class LLMTransport:
                 request_messages, request_format = self._json_object_fallback(
                     messages, response_format
                 )
-                response = self._post(request_messages, request_format, max_tokens)
+                response = self._post(
+                    request_messages,
+                    request_format,
+                    max_tokens,
+                    task=task,
+                    deadline=deadline,
+                )
             elif request_format.get("type") == "json_schema" and response.is_success:
                 self._json_schema_supported = True
 
@@ -65,7 +84,17 @@ class LLMTransport:
             stage = "response_parsing"
             choice = response.json()["choices"][0]
             if choice.get("finish_reason") == "length":
-                raise ValueError("Incomplete model response")
+                logger.warning(
+                    "LLM response exhausted output allowance task=%s model=%s max_tokens=%s",
+                    task,
+                    self._model(task),
+                    max_tokens,
+                )
+                raise ApiError(
+                    502,
+                    "llm_incomplete",
+                    "The model exhausted its output allowance before finishing the response.",
+                )
             content = choice["message"]["content"]
             if not isinstance(content, str) or not content.strip():
                 raise ValueError("Empty model response")
@@ -91,10 +120,16 @@ class LLMTransport:
                 502,
                 "llm_unavailable",
                 "The tutor is temporarily unavailable. Retry this request.",
+                provider_status=status,
             ) from None
 
-    def _ensure_configured(self) -> None:
-        if self.settings.llm_model and self.settings.llm_api_key.get_secret_value():
+    def _model(self, task: LLMTask | None) -> str:
+        if task == "material_review":
+            return self.settings.material_review_model or self.settings.llm_model
+        return self.settings.llm_model
+
+    def _ensure_configured(self, task: LLMTask | None = None) -> None:
+        if self._model(task) and self.settings.llm_api_key.get_secret_value():
             return
         raise ApiError(
             502,
@@ -103,19 +138,43 @@ class LLMTransport:
         )
 
     def _post(
-        self, messages: list[dict], response_format: dict, max_tokens: int
+        self,
+        messages: list[dict],
+        response_format: dict,
+        max_tokens: int,
+        *,
+        task: LLMTask | None = None,
+        deadline: float | None = None,
     ) -> httpx.Response:
+        options: dict = {}
+        model = self._model(task)
+        if task == "material_review" and any(
+            name in model.lower()
+            for name in ("deepseek-v4", "deepseek-v3.1", "deepseek-v3.2")
+        ):
+            options["thinking"] = {"type": "disabled"}
+            # Gateways may drop provider-specific fields but forward reasoning_effort.
+            options["reasoning_effort"] = "low"
+        if task == "material_review" and "gpt-oss" in model.lower():
+            options["reasoning_effort"] = "low"
+        timeout = self.settings.llm_timeout_seconds
+        if deadline is not None:
+            timeout = min(timeout, deadline - monotonic())
+            if timeout <= 0:
+                raise httpx.ReadTimeout("Review deadline exceeded")
         return self.client.post(
             self.settings.llm_base_url.rstrip("/") + "/chat/completions",
             headers={
                 "Authorization": "Bearer "
                 + self.settings.llm_api_key.get_secret_value()
             },
+            timeout=httpx.Timeout(timeout, connect=min(10, timeout)),
             json={
-                "model": self.settings.llm_model,
+                "model": model,
                 "messages": messages,
                 "response_format": response_format,
                 "max_tokens": max_tokens,
+                **options,
             },
         )
 

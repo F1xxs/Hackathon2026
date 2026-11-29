@@ -1,5 +1,6 @@
 import json
 import logging
+from time import monotonic
 from typing import Literal, overload
 
 from pydantic import BaseModel, ValidationError
@@ -7,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
 from backend.prompts import LLMTask, instructions_for
+from backend.schemas.material_review import MaterialReviewReply
 from backend.schemas.llm import (
     AnalyticsReply,
     Classification,
@@ -43,10 +45,17 @@ class LLM:
         self.transport.close()
 
     @overload
+    def complete(
+        self, task: Literal["material_review"], payload: dict
+    ) -> MaterialReviewReply: ...
+
+    @overload
     def complete(self, task: Literal["tutor"], payload: dict) -> TutorReply: ...
 
     @overload
-    def complete(self, task: Literal["question"], payload: dict) -> GeneratedQuestion: ...
+    def complete(
+        self, task: Literal["question"], payload: dict
+    ) -> GeneratedQuestion: ...
 
     @overload
     def complete(self, task: Literal["grade"], payload: dict) -> Grade: ...
@@ -79,25 +88,26 @@ class LLM:
             },
             {"role": "user", "content": json.dumps(payload, default=str)},
         ]
-        response_format = self.structured_output.response_format(
-            contract.output_model
+        response_format = self.structured_output.response_format(contract.output_model)
+        deadline = (
+            monotonic() + self.settings.material_review_timeout_seconds
+            if task == "material_review"
+            else None
         )
         for attempt in range(MAX_LLM_VALIDATION_REPAIRS + 1):
             content = self.transport.complete(
                 messages,
                 response_format=response_format,
                 max_tokens=contract.max_tokens,
+                task=task,
+                deadline=deadline,
             )
             try:
-                return self.structured_output.validate(
-                    content, contract.output_model
-                )
+                return self.structured_output.validate(content, contract.output_model)
             except ValidationError as error:
                 fields = [
                     list(item["loc"])
-                    for item in error.errors(
-                        include_input=False, include_context=False
-                    )
+                    for item in error.errors(include_input=False, include_context=False)
                 ]
                 logger.warning(
                     "LLM structured response invalid task=%s attempt=%s fields=%s",

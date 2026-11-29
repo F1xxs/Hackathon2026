@@ -51,6 +51,7 @@ from backend.watchdog.router import create_watchdog_router
 from backend.watchdog.scheduler import ReviewScheduler
 from backend.watchdog.settings_store import WatchdogSettingsStore
 from backend.watchdog.store import WatchdogStore
+from backend.workers.material_review import MaterialReviewWorker
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -108,7 +109,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await run_in_threadpool(clean_deleted_files, database, settings.storage_dir)
             worker = IndexWorker(database, embeddings, settings, vision)
             app.state.tutor_worker = TutorWorker(database, app.state.llm)
+            material_reviewer = MaterialReviewWorker(database, app.state.llm)
             if settings.worker_enabled:
+                material_reviewer.start()
+                resources.push_async_callback(run_in_threadpool, material_reviewer.close)
                 worker.start()
                 resources.push_async_callback(run_in_threadpool, worker.close)
                 app.state.tutor_worker.start()
