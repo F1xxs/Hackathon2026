@@ -2,6 +2,7 @@
 
 import logging
 from typing import Annotated, Literal
+from uuid import UUID
 
 from anyio import from_thread
 
@@ -23,6 +24,7 @@ from backend.schemas.knowledge import SearchRequest
 from backend.schemas.tutor import (
     Attempt,
     Chat,
+    ChatSources,
     ErrorResponse,
     Message,
     Page,
@@ -31,6 +33,7 @@ from backend.schemas.tutor import (
     TutorResponse,
 )
 from backend.services.embeddings import EmbeddingError
+from backend.services.chat_sources import require_current_presentation, request_sources, validate_sources
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
 from backend.services.practice_questions import save_question, teacher_questions, chat_questions
@@ -50,6 +53,7 @@ router = APIRouter(
 class NewChat(Input):
     title: str = Field(default="New chat", min_length=1, max_length=200)
     connection_id: str | None = Field(default=None, min_length=1, max_length=100)
+    source_document_ids: list[UUID] | None = Field(default=None, max_length=100, description="Default sources for questions without an override; null uses all subject sources, [] uses none.")
 
 
 class ReconnectProject(Input):
@@ -61,6 +65,7 @@ class NewMessage(Input):
         str, StringConstraints(strip_whitespace=False, min_length=1, max_length=20000)
     ]
     client_message_id: str = Field(min_length=1, max_length=100)
+    source_document_ids: list[UUID] | None = Field(default=None, max_length=100, description="Override sources for this question only. Omit to inherit the chat default; null uses all subject sources; [] uses none.")
 
     @field_validator("content")
     @classmethod
@@ -74,6 +79,7 @@ class NewTest(Input):
     client_request_id: str = Field(min_length=1, max_length=100)
     topic_id: str | None = None
     source_preference: Literal["auto", "course_material", "ai_generated"] = "auto"
+    source_document_ids: list[UUID] | None = Field(default=None, max_length=100, description="Override sources for this practice request only; omitted inherits the chat default, null uses all, [] uses none.")
 
 
 class Answer(Input):
@@ -116,7 +122,7 @@ def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
 
 
 def public_message(row: dict) -> dict:
-    return {key: row[key] for key in ("id", "role", "content", "created_at", "test")}
+    return {key: row[key] for key in ("id", "role", "content", "created_at", "test")} | {"source_document_ids": row.get("source_document_ids")}
 
 
 def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> None:
@@ -127,9 +133,15 @@ def topic_exists(conn: Connection[DictRow], subject_id: str, topic_id: str) -> N
 
 
 def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, query_override: str | None = None) -> dict:
+    source_ids = chat.get("source_document_ids")
+    # Reuse history only when its allowed sources fit within this question's scope.
     messages = conn.execute(
-        "SELECT role,content FROM chat_messages WHERE chat_id=%s ORDER BY created_at DESC,id DESC LIMIT 30",
-        (chat["id"],),
+        """SELECT role,content FROM chat_messages WHERE chat_id=%s
+        AND (%s::timestamptz IS NULL OR created_at >= %s)
+        AND (%s::timestamptz IS NULL OR created_at <= %s)
+        AND (%s::uuid[] IS NULL OR (source_document_ids IS NOT NULL AND source_document_ids <@ %s::uuid[]))
+        ORDER BY created_at DESC,id DESC LIMIT 30""",
+        (chat["id"], chat.get("source_context_since"), chat.get("source_context_since"), chat.get("context_until"), chat.get("context_until"), source_ids, source_ids),
     ).fetchall()
     # Material scope is enforced by the subject's unique collection mapping.
     subject = conn.execute(
@@ -140,12 +152,13 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, 
     passages = []
     query = next(
         (message["content"] for message in messages if message["role"] == "user"),
-        chat["title"],
+        "Study the selected material" if chat.get("source_context_since") else chat["title"],
     )
     has_material = conn.execute(
         """SELECT 1 FROM documents d JOIN chunks c ON c.document_id=d.id
-        WHERE d.collection=%s AND d.status='ready' LIMIT 1""",
-        (subject["collection"],),
+        WHERE d.collection=%s AND d.status='ready'
+        AND (%s::uuid[] IS NULL OR d.id=ANY(%s::uuid[])) LIMIT 1""",
+        (subject["collection"], source_ids, source_ids),
     ).fetchone()
     if has_material:
         try:
@@ -153,6 +166,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, 
                 SearchRequest(
                     query=(query_override or query)[:4000],
                     collection=subject["collection"],
+                    document_ids=source_ids,
                     limit=8,
                     max_context_chars=12000,
                     min_score=knowledge.settings.rag_min_score,
@@ -191,6 +205,7 @@ def context(conn: Connection[DictRow], chat: dict, knowledge: KnowledgeService, 
         "materials": material,
         "passages": passages,
         "topics": topics,
+        "source_scope": "all_subject_sources" if source_ids is None else "selected_sources",
     }
 
 
@@ -202,8 +217,8 @@ def present(
     client_id: str | None,
 ) -> dict:
     row = conn.execute(
-        """INSERT INTO test_presentations(id,chat_id,question_id,question_version,client_request_id,request)
-        VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
+        """INSERT INTO test_presentations(id,chat_id,question_id,question_version,client_request_id,request,source_document_ids,source_scope_recorded)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,true) RETURNING *""",
         (
             uid("test"),
             chat["id"],
@@ -211,6 +226,7 @@ def present(
             question["version"],
             client_id,
             Jsonb(request_body),
+            chat.get("source_document_ids"),
         ),
     ).fetchone()
     assert row is not None
@@ -224,6 +240,7 @@ def public_test(presentation: dict, question: dict) -> dict:
         "question_id": question["id"],
         "question_version": question["version"],
         "presented_at": presentation["presented_at"].isoformat(),
+        "source_document_ids": [str(value) for value in presentation["source_document_ids"]] if presentation.get("source_document_ids") is not None else None,
     }
 
 
@@ -265,6 +282,13 @@ def attempt_public(row: dict) -> dict:
 
 def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict) -> dict:
     try:
+        scope = conn.execute(
+            """SELECT c.source_context_since,p.presented_at,p.source_scope_recorded FROM test_presentations p
+            JOIN chats c ON c.id=p.chat_id WHERE p.id=%s""",
+            (row["test_id"],),
+        ).fetchone()
+        if scope:
+            require_current_presentation(scope, scope)
         if question["public"]["answer_type"] == "single_choice":
             correct = row["answer"]["selected_option_id"] == question["answer_key"]
             grade = Grade(
@@ -332,8 +356,8 @@ def react_to_attempt(
         }
         reply = TutorReply.model_validate(llm.complete("tutor", payload))
         conn.execute(
-            "INSERT INTO chat_messages(id,chat_id,role,content,analytics_status) VALUES (%s,%s,'assistant',%s,'completed')",
-            (uid("msg"), chat["id"], reply.content),
+            "INSERT INTO chat_messages(id,chat_id,role,content,analytics_status,source_document_ids) VALUES (%s,%s,'assistant',%s,'completed',%s)",
+            (uid("msg"), chat["id"], reply.content, chat.get("source_document_ids")),
         )
         conn.execute(
             "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat["id"],)
@@ -347,18 +371,46 @@ def create_chat(
     subject_id: str, body: NewChat, request: Request, user: CurrentUser
 ) -> dict:
     with database(request).connection() as conn:
-        subject_access(conn, subject_id, user, user["role"])
+        subject = subject_access(conn, subject_id, user, user["role"])
+        source_ids = validate_sources(conn, subject["collection"], body.source_document_ids)
         if body.connection_id and not conn.execute(
             "SELECT 1 FROM remote_projects WHERE id=%s AND user_id=%s", (body.connection_id, user["id"])
         ).fetchone():
             raise ApiError(404, "not_found", "Project not found.")
         row = conn.execute(
-            "INSERT INTO chats(id,subject_id,user_id,title,connection_id) VALUES (%s,%s,%s,%s,%s) RETURNING id,subject_id,title,created_at,connection_id",
-            (uid("chat"), subject_id, user["id"], body.title, body.connection_id),
+            "INSERT INTO chats(id,subject_id,user_id,title,connection_id,source_document_ids) VALUES (%s,%s,%s,%s,%s,%s) RETURNING *",
+            (uid("chat"), subject_id, user["id"], body.title, body.connection_id, source_ids),
         ).fetchone()
         assert row is not None
         request.app.state.project_context.update(conn, row, user["id"])
         return row
+
+
+@router.get("/chats/{chat_id}/sources", response_model=ChatSources)
+def get_chat_sources(chat_id: str, request: Request, user: CurrentUser) -> dict:
+    with database(request).connection() as conn:
+        chat = owned_chat(conn, chat_id, user)
+    return {"source_document_ids": chat["source_document_ids"]}
+
+
+@router.patch("/chats/{chat_id}/sources", response_model=ChatSources)
+def set_chat_sources(chat_id: str, body: ChatSources, request: Request, user: CurrentUser) -> dict:
+    """Replace the source scope. Previous messages remain visible but leave LLM context."""
+    db = database(request)
+    with db.connection() as conn:
+        owned_chat(conn, chat_id, user)
+    with generation_lock(db, "chat:" + chat_id) as conn:
+        chat = owned_chat(conn, chat_id, user)
+        subject = subject_access(conn, chat["subject_id"], user, user["role"])
+        source_ids = validate_sources(conn, subject["collection"], body.source_document_ids)
+        if source_ids != chat["source_document_ids"]:
+            conn.execute(
+                """UPDATE chats SET source_document_ids=%s,source_context_since=clock_timestamp(),
+                updated_at=clock_timestamp() WHERE id=%s""",
+                (source_ids, chat_id),
+            )
+            conn.commit()
+    return {"source_document_ids": source_ids}
 
 
 @router.patch("/chats/{chat_id}/project", response_model=Chat)
@@ -388,7 +440,7 @@ def list_chats(
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, user["role"])
         rows = conn.execute(
-            "SELECT id,subject_id,title,created_at,connection_id FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
+            "SELECT id,subject_id,title,created_at,connection_id,source_document_ids FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
             (subject_id, user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "chats:" + subject_id + ":" + user["id"])
@@ -440,11 +492,14 @@ def send_message(
             "SELECT * FROM chat_messages WHERE chat_id=%s AND client_message_id=%s",
             (chat_id, body.client_message_id),
         ).fetchone()
-        if msg and msg["content"] != body.content:
+        override = "source_document_ids" in body.model_fields_set
+        requested_sources = sorted(set(body.source_document_ids)) if body.source_document_ids is not None else None
+        if msg and (msg["content"] != body.content or bool(msg["source_override"]) != override
+                    or (override and msg["source_document_ids"] != requested_sources)):
             raise ApiError(
                 409,
                 "idempotency_conflict",
-                "This message ID already has different content.",
+                "This message ID already has different content or source selection.",
             )
         reply = (
             conn.execute(
@@ -456,16 +511,23 @@ def send_message(
         if reply:
             response.status_code = 200
         else:
+            if msg and msg["source_override"] is None:
+                raise ApiError(409, "source_selection_unavailable", "This older unfinished question has no saved source selection. Send it as a new question.")
             if not msg:
+                source_ids = request_sources(conn, chat, requested_sources, override)
                 msg = conn.execute(
-                    "INSERT INTO chat_messages(id,chat_id,role,content,client_message_id,analytics_status) VALUES (%s,%s,'user',%s,%s,%s) RETURNING *",
-                    (uid("msg"), chat_id, body.content, body.client_message_id, "pending" if user["role"] == "student" else "completed"),
+                    "INSERT INTO chat_messages(id,chat_id,role,content,client_message_id,analytics_status,source_document_ids,source_override) VALUES (%s,%s,'user',%s,%s,%s,%s,%s) RETURNING *",
+                    (uid("msg"), chat_id, body.content, body.client_message_id, "pending" if user["role"] == "student" else "completed", source_ids, override),
                 ).fetchone()
                 conn.execute(
                     "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s",
                     (chat_id,),
                 )
             assert msg is not None
+            # A retry keeps its sources and must not see messages sent after it.
+            chat = {**chat, "source_document_ids": msg["source_document_ids"], "context_until": msg["created_at"]}
+            if chat.get("source_context_since") and chat["source_context_since"] > msg["created_at"]:
+                chat["source_context_since"] = msg["created_at"]
             conn.commit()
             try:
                 payload = context(conn, chat, request.app.state.knowledge)
@@ -487,16 +549,16 @@ def send_message(
                     tests.append(present(conn, chat, question, {}, None))
                 primary_test = tests[0] if tests else None
                 reply = conn.execute(
-                    "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,%s,'completed') RETURNING *",
-                    (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(primary_test)),
+                    "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,test,analytics_status,source_document_ids) VALUES (%s,%s,'assistant',%s,%s,%s,'completed',%s) RETURNING *",
+                    (uid("msg"), chat_id, generated.content, msg["id"], Jsonb(primary_test), chat["source_document_ids"]),
                 ).fetchone()
                 assert reply is not None
                 # Extra questions beyond the first each get their own message, so
                 # the student answers them one at a time and is reacted to after each.
                 for extra_test in tests[1:]:
                     conn.execute(
-                        "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed')",
-                        (uid("msg"), chat_id, extra_test["question_text"], Jsonb(extra_test)),
+                        "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status,source_document_ids) VALUES (%s,%s,'assistant',%s,%s,'completed',%s)",
+                        (uid("msg"), chat_id, extra_test["question_text"], Jsonb(extra_test), chat["source_document_ids"]),
                     )
                 conn.execute(
                     "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s",
@@ -557,12 +619,16 @@ def new_test(
         owned_chat(conn, chat_id, user)
     with generation_lock(db, "chat:" + chat_id) as conn:
         chat = owned_chat(conn, chat_id, user)
+        request_body = body.model_dump(mode="json", exclude={"source_document_ids"})
+        override = "source_document_ids" in body.model_fields_set
+        if override:
+            request_body["source_document_ids"] = sorted({str(value) for value in body.source_document_ids}) if body.source_document_ids is not None else None
         old = conn.execute(
             "SELECT * FROM test_presentations WHERE chat_id=%s AND client_request_id=%s",
             (chat_id, body.client_request_id),
         ).fetchone()
         if old:
-            if old["request"] != body.model_dump():
+            if old["request"] != request_body:
                 raise ApiError(
                     409,
                     "idempotency_conflict",
@@ -571,13 +637,17 @@ def new_test(
             _, old_question = load_test(conn, chat_id, old["id"])
             response.status_code = 200
             return public_test(old, old_question)
+        chat["source_document_ids"] = request_sources(conn, chat, body.source_document_ids, override)
         if body.topic_id:
             topic_exists(conn, chat["subject_id"], body.topic_id)
         selected_topic = body.topic_id
         if not selected_topic:
             latest = conn.execute(
-                "SELECT topic_id FROM chat_messages WHERE chat_id=%s AND topic_id IS NOT NULL ORDER BY created_at DESC LIMIT 1",
-                (chat_id,),
+                """SELECT topic_id FROM chat_messages WHERE chat_id=%s AND topic_id IS NOT NULL
+                AND (%s::timestamptz IS NULL OR created_at >= %s)
+                AND (%s::uuid[] IS NULL OR (source_document_ids IS NOT NULL AND source_document_ids <@ %s::uuid[]))
+                ORDER BY created_at DESC LIMIT 1""",
+                (chat_id, chat.get("source_context_since"), chat.get("source_context_since"), chat.get("source_document_ids"), chat.get("source_document_ids")),
             ).fetchone()
             selected_topic = latest["topic_id"] if latest else None
         topic_name = next((row["name"] for row in conn.execute(
@@ -625,11 +695,11 @@ def new_test(
                     "The tutor returned an invalid practice question.",
                 ) from None
         result = present(
-            conn, chat, question, body.model_dump(), body.client_request_id
+            conn, chat, question, request_body, body.client_request_id
         )
         conn.execute(
-            "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed')",
-            (uid("msg"), chat_id, result["question_text"], Jsonb(result)),
+            "INSERT INTO chat_messages(id,chat_id,role,content,test,analytics_status,source_document_ids) VALUES (%s,%s,'assistant',%s,%s,'completed',%s)",
+            (uid("msg"), chat_id, result["question_text"], Jsonb(result), chat["source_document_ids"]),
         )
         conn.execute(
             "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat_id,)
@@ -679,7 +749,7 @@ def submit_attempt(
     with db.connection() as conn:
         owned_chat(conn, chat_id, user)
         _presentation, question = load_test(conn, chat_id, test_id)
-    with generation_lock(
+    with generation_lock(db, "chat:" + chat_id), generation_lock(
         db,
         "attempt:" + user["id"] + ":" + question["id"] + ":" + str(question["version"]),
     ) as conn:
@@ -698,6 +768,8 @@ def submit_attempt(
                 )
             response.status_code = 200
             return attempt_public(row)
+        require_current_presentation(chat, _presentation)
+        chat = {**chat, "source_document_ids": _presentation["source_document_ids"]}
         single = question["public"]["answer_type"] == "single_choice"
         if (
             single

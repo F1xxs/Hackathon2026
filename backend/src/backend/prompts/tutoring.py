@@ -97,5 +97,14 @@ TEACHER_QUESTIONS = (
 )
 
 
+SOURCE_SCOPE = (
+    ' When source_scope is selected_sources, ground subject-specific factual claims and practice '
+    'in the supplied materials, verified teacher_questions, and current conversation only. '
+    'Do not fill gaps with other course sources, omitted earlier conversation, or facts from '
+    'your general knowledge. If the supplied evidence is insufficient, ask for the relevant '
+    'details instead of guessing. Topic labels alone are not factual evidence.'
+)
+
+
 def tutor_instructions(persona: str) -> str:
-    return (SARCASTIC_TUTOR if persona == "sarcastic" else TUTOR) + TEACHER_QUESTIONS
+    return (SARCASTIC_TUTOR if persona == "sarcastic" else TUTOR) + TEACHER_QUESTIONS + SOURCE_SCOPE

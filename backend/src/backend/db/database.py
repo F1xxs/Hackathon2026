@@ -78,6 +78,7 @@ class Database:
                     UNIQUE (collection, url)
                 )
             """)
+            conn.execute(Path(__file__).with_name("material_topics.sql").read_bytes())
             conn.execute(sql.SQL("""
                 CREATE TABLE IF NOT EXISTS chunks (
                     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

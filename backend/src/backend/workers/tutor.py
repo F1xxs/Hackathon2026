@@ -118,6 +118,17 @@ class TutorWorker:
             ).fetchone()
             if not row:
                 return
+            presentation = conn.execute(
+                "SELECT chat_id FROM test_presentations WHERE id=%s", (row["test_id"],)
+            ).fetchone()
+            if not presentation:
+                return
+            chat_lock = conn.execute(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0)) AS locked",
+                ("chat:" + presentation["chat_id"],),
+            ).fetchone()
+            if not chat_lock or not chat_lock["locked"]:
+                return
             key = (
                 "attempt:"
                 + row["user_id"]

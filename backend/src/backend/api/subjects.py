@@ -8,9 +8,10 @@ from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, Input, require_role, subject_access
 from backend.api.knowledge import Service
-from backend.core.helpers import database
+from backend.core.helpers import ApiError, database
 from backend.schemas.knowledge import DocumentPage
 from backend.schemas.tutor import Subject
+from backend.services.materials import material_topic
 
 router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
@@ -62,7 +63,25 @@ def list_materials(
     service: Service,
     cursor: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    topic_id: Annotated[
+        UUID | None,
+        Query(description="Filter directly assigned sources; excludes sub-topics."),
+    ] = None,
+    unassigned_only: Annotated[
+        bool,
+        Query(
+            description="List only sources without a topic. Cannot be combined with topic_id."
+        ),
+    ] = False,
 ) -> DocumentPage:
     with database(request).connection() as conn:
         subject = subject_access(conn, subject_id, user)
-    return service.list_documents(subject["collection"], None, cursor, limit)
+        if topic_id is not None:
+            if unassigned_only:
+                raise ApiError(
+                    422, "invalid_input", "Use topic_id or unassigned_only, not both."
+                )
+            material_topic(conn, subject_id, topic_id)
+    return service.list_documents(
+        subject["collection"], None, cursor, limit, topic_id, unassigned_only
+    )

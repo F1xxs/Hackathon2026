@@ -17,6 +17,7 @@ class Document(BaseModel):
     kind: Literal["file", "link"]
     title: str
     collection: str
+    topic_id: UUID | None = None
     filename: str | None
     media_type: str | None
     size_bytes: int

@@ -72,12 +72,15 @@ def teacher_questions(
         JOIN documents d ON d.id::text=q.public->'source'->>'material_id'
             AND d.collection=s.collection AND d.status='ready'
         WHERE q.subject_id=%s AND q.public->'source'->>'type'='course_material'
+            AND (%s::uuid[] IS NULL OR d.id=ANY(%s::uuid[]))
             AND (%s::text IS NULL OR q.topic_id=%s) AND q.rubric<>''
             AND NOT EXISTS (SELECT 1 FROM test_presentations p WHERE p.chat_id=%s AND p.question_id=q.id)
             AND ((%s::text[] IS NULL AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.document_id=d.id)) OR d.id::text=ANY(%s::text[]))
         ORDER BY q.id,q.version DESC LIMIT 10""",
         (
             chat["subject_id"],
+            chat.get("source_document_ids"),
+            chat.get("source_document_ids"),
             topic_id,
             topic_id,
             chat["id"],

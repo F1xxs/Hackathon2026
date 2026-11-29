@@ -2,8 +2,9 @@
 
 from datetime import date, datetime
 from typing import Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.schemas.llm import Option
 
@@ -64,6 +65,18 @@ class Chat(BaseModel):
     title: str
     created_at: datetime
     connection_id: str | None = None
+    source_document_ids: list[UUID] | None = Field(
+        default=None,
+        description="Default source IDs for questions without an override; null uses all subject sources, [] uses none.",
+    )
+
+
+class ChatSources(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_document_ids: list[UUID] | None = Field(
+        max_length=100,
+        description="Replace the conversation's default source IDs. Individual questions may override this. Null uses all subject sources; [] uses none. Changing this default resets LLM context while preserving saved messages.",
+    )
 
 
 class QuestionSource(BaseModel):
@@ -82,6 +95,7 @@ class PublicQuestion(BaseModel):
     options: list[Option]
     source: QuestionSource
     presented_at: datetime
+    source_document_ids: list[UUID] | None = None
 
 
 class Message(BaseModel):
@@ -90,6 +104,10 @@ class Message(BaseModel):
     content: str
     created_at: datetime
     test: PublicQuestion | None
+    source_document_ids: list[UUID] | None = Field(
+        default=None,
+        description="Effective allowed sources for this message; null means all subject sources.",
+    )
 
 
 class TutorResponse(BaseModel):

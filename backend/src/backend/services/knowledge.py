@@ -13,6 +13,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 
 from backend.core.config import Settings
+from backend.core.helpers import ApiError
 from backend.db.database import Database
 from backend.schemas.knowledge import (
     Chunk,
@@ -53,7 +54,23 @@ class KnowledgeService:
             raise HTTPException(404, "Document not found")
         return Document.model_validate(row)
 
-    def upload_files(self, files: list[UploadFile], collection: str) -> UploadResponse:
+    @staticmethod
+    def _lock_topic(
+        conn: Connection[DictRow], collection: str, topic_id: UUID | None
+    ) -> None:
+        if topic_id is None:
+            return
+        row = conn.execute(
+            """SELECT t.id FROM material_topics t JOIN subjects s ON s.id=t.subject_id
+            WHERE t.id=%s AND s.collection=%s FOR SHARE OF t""",
+            (topic_id, collection),
+        ).fetchone()
+        if row is None:
+            raise ApiError(404, "not_found", "Topic not found in this subject.")
+
+    def upload_files(
+        self, files: list[UploadFile], collection: str, topic_id: UUID | None = None
+    ) -> UploadResponse:
         """Stream spooled uploads to UUID paths; isolate each file's validation result."""
         results: list[UploadResult] = []
         try:
@@ -91,10 +108,11 @@ class KnowledgeService:
                         raise ValueError("Empty files are not supported")
                     # A document becomes visible to the worker only after the file is closed.
                     with self.database.connection() as conn:
+                        self._lock_topic(conn, collection, topic_id)
                         row = conn.execute(
                             """
-                            INSERT INTO documents (id, kind, title, collection, filename, media_type, size_bytes, sha256)
-                            VALUES (%s, 'file', %s, %s, %s, %s, %s, %s)
+                            INSERT INTO documents (id, kind, title, collection, filename, media_type, size_bytes, sha256, topic_id)
+                            VALUES (%s, 'file', %s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (collection, sha256) DO NOTHING RETURNING *
                         """,
                             (
@@ -106,6 +124,7 @@ class KnowledgeService:
                                 or "application/octet-stream",
                                 size,
                                 digest.hexdigest(),
+                                topic_id,
                             ),
                         ).fetchone()
                         if row is None:
@@ -156,14 +175,17 @@ class KnowledgeService:
             archive_file.close()
             raise
 
-    def save_links(self, batch: LinkBatch) -> list[LinkResult]:
+    def save_links(
+        self, batch: LinkBatch, topic_id: UUID | None = None
+    ) -> list[LinkResult]:
         results = []
         with self.database.connection() as conn:
+            self._lock_topic(conn, batch.collection, topic_id)
             for link in batch.links:
                 row = conn.execute(
                     """
-                    INSERT INTO documents (id, kind, title, collection, url, description)
-                    VALUES (%s, 'link', %s, %s, %s, %s)
+                    INSERT INTO documents (id, kind, title, collection, url, description, topic_id)
+                    VALUES (%s, 'link', %s, %s, %s, %s, %s)
                     ON CONFLICT (collection, url) DO NOTHING RETURNING *
                 """,
                     (
@@ -172,6 +194,7 @@ class KnowledgeService:
                         batch.collection,
                         str(link.url),
                         link.description,
+                        topic_id,
                     ),
                 ).fetchone()
                 duplicate = row is None
@@ -231,7 +254,13 @@ class KnowledgeService:
                             """INSERT INTO chunks (document_id, ordinal, text, page, embedding)
                             VALUES (%s, %s, %s, %s, %s::vector)""",
                             [
-                                (link["id"], index, chunk.text, None, json.dumps(vector))
+                                (
+                                    link["id"],
+                                    index,
+                                    chunk.text,
+                                    None,
+                                    json.dumps(vector),
+                                )
                                 for index, (chunk, vector) in enumerate(
                                     zip(chunks, vectors, strict=True)
                                 )
@@ -279,6 +308,8 @@ class KnowledgeService:
         status: str | None,
         cursor: UUID | None,
         limit: int,
+        topic_id: UUID | None = None,
+        unassigned_only: bool = False,
     ) -> DocumentPage:
         with self.database.connection() as conn:
             rows = conn.execute(
@@ -287,9 +318,22 @@ class KnowledgeService:
                 WHERE (%s::text IS NULL OR collection = %s)
                     AND (%s::text IS NULL OR status = %s)
                     AND (%s::uuid IS NULL OR id > %s)
+                    AND (%s::uuid IS NULL OR topic_id = %s)
+                    AND (NOT %s OR topic_id IS NULL)
                 ORDER BY id LIMIT %s
             """,
-                (collection, collection, status, status, cursor, cursor, limit + 1),
+                (
+                    collection,
+                    collection,
+                    status,
+                    status,
+                    cursor,
+                    cursor,
+                    topic_id,
+                    topic_id,
+                    unassigned_only,
+                    limit + 1,
+                ),
             ).fetchall()
         return DocumentPage(
             items=[Document.model_validate(row) for row in rows[:limit]],
@@ -310,10 +354,11 @@ class KnowledgeService:
             raise HTTPException(409, "Only failed documents can be retried")
         return Document.model_validate(row)
 
-    def delete(self, document_id: UUID) -> None:
+    def delete(self, document_id: UUID, *, collection: str | None = None) -> None:
         with self.database.connection() as conn:
             row = conn.execute(
-                "SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)
+                "SELECT * FROM documents WHERE id = %s AND (%s::text IS NULL OR collection=%s) FOR UPDATE",
+                (document_id, collection, collection),
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "Document not found")

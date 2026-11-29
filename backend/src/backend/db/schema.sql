@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS chats (
 );
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS connection_id text;
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_events jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS source_document_ids uuid[];
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS source_context_since timestamptz;
 CREATE TABLE IF NOT EXISTS topics (
     id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id), name text NOT NULL,
     UNIQUE(subject_id,name)
@@ -49,6 +51,8 @@ CREATE TABLE IF NOT EXISTS practice_questions (
     public jsonb NOT NULL, answer_key text, rubric text NOT NULL DEFAULT '',
     PRIMARY KEY(id,version)
 );
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS source_document_ids uuid[];
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS source_override boolean;
 CREATE TABLE IF NOT EXISTS test_presentations (
     id text PRIMARY KEY, chat_id text NOT NULL REFERENCES chats(id),
     question_id text NOT NULL, question_version integer NOT NULL,
@@ -57,6 +61,8 @@ CREATE TABLE IF NOT EXISTS test_presentations (
     FOREIGN KEY(question_id,question_version) REFERENCES practice_questions(id,version),
     UNIQUE(chat_id,client_request_id)
 );
+ALTER TABLE test_presentations ADD COLUMN IF NOT EXISTS source_document_ids uuid[];
+ALTER TABLE test_presentations ADD COLUMN IF NOT EXISTS source_scope_recorded boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS test_attempts (
     id text PRIMARY KEY, test_id text NOT NULL REFERENCES test_presentations(id),
     user_id text NOT NULL REFERENCES app_users(id), question_id text NOT NULL, question_version integer NOT NULL,

@@ -75,6 +75,28 @@ saved in chat history, but saved answers may quote code. Relevant file contents 
 sent to the configured LLM provider. Model calls, tool calls, time, and context are
 bounded. There is no token-spending or monetary budget enforcement.
 
+Conversation source selection is backend-supported through `source_document_ids`
+when creating a chat and `GET/PATCH /api/chats/{chat_id}/sources`. `null` uses all
+subject sources (the default); a list restricts retrieval and teacher exercises to
+those sources; `[]` disables material retrieval. Only the chat owner may change it,
+and every selected source must belong to the chat's subject. Deleted or unready
+selected sources never widen the selection. Changes start a fresh LLM context while
+preserving visible messages and completed results; exercises from the previous
+context cannot accept new answers. Repeating the same selection preserves context.
+Selection changes serialize with replies, practice, and grading. Restricted chats
+instruct the model to stay within supplied evidence; this filters application data,
+not the model's pretrained knowledge. Attached local projects remain independent.
+Each message and practice request can override `source_document_ids` independently:
+omit the field to inherit the conversation default, pass a list for selected sources,
+`[]` for none, or `null` for all. Overrides never change the conversation default.
+The effective selection is saved on messages and exercises, returned by their APIs,
+and used for exercise feedback. Restricted questions receive only earlier messages
+whose allowed sources fit within the current selection; other messages stay visible
+in chat history. Retries keep the original effective sources, and reusing a request
+ID with a different explicit selection returns a conflict.
+Legacy completed responses remain replayable. Unfinished messages or exercises whose
+original source selection was not recorded must be requested again as new questions.
+
 ## Contributing
 
 Start features from the latest `develop` on `feature/<short-kebab-case-description>`.
@@ -117,6 +139,14 @@ students enter a code to enroll. A newly created subject displays its code once.
 Teachers can extract HTML/text website sources in the editor, review the preview,
 and submit the extracted text as a study source. Fetches reject private network
 addresses, redirects, and oversized pages; pages requiring JavaScript are unsupported.
+The backend supports teacher-managed topics and nested sub-topics for sources,
+separate from AI analytics topics. Sources belong to at most one material topic;
+existing sources start unassigned. Teachers can assign sources on upload, move them
+in batches, clear assignments, or delete sources. Deleting a topic removes its
+sub-topics and leaves their sources unassigned; moving sources preserves their index.
+Duplicate uploads keep their existing assignment and can be moved explicitly.
+See the generated API docs under `materials` for these operations and topic filters.
+The additive topic schema update runs on backend startup and preserves existing data.
 For demo accounts and an enrolled subject, set `SEED_TEACHER_PASSWORD` and
 `SEED_STUDENT_PASSWORD` in your environment, then run from `backend/`:
 
