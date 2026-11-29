@@ -107,7 +107,7 @@
 .message-log { display: flex; flex-direction: column; gap: 16px; }
 .user-message { width: min(560px, 85%); margin-left: auto; }
 .message-meta { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 6px; color: var(--color-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.user-message > p { padding: 12px 16px; border-radius: 8px 8px 3px 8px; background: var(--color-user-message); line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user-message > p { -webkit-user-select: text; user-select: text; padding: 12px 16px; border-radius: 8px 8px 3px 8px; background: var(--color-user-message); line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-heading { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: 12px; }
 .assistant-heading > span:last-child { color: var(--color-muted); font-size: 11px; }
 .assistant-mark { display: block; width: 34px; height: 34px; flex: none; }
