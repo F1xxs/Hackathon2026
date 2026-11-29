@@ -1,0 +1,29 @@
+.watchdog-hints { position: relative; margin: 0 0 8px; }
+.watchdog-indicator { display: inline-flex; min-height: 36px; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-muted); font: 600 12px/1.4 Manrope, sans-serif; }
+.watchdog-indicator:hover, .watchdog-indicator:focus-visible { border-color: var(--color-accent); color: var(--color-text); }
+.watchdog-indicator.has-hints { border-color: #d18b2c; background: #fff7e8; color: #6d4210; }
+.watchdog-indicator.has-error { border-color: var(--color-error); color: var(--color-error); }
+.watchdog-indicator-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; }
+.watchdog-indicator-note { padding-left: 4px; opacity: .75; }
+.watchdog-panel { width: min(560px, calc(100vw - 40px)); max-height: min(70vh, 620px); overflow-y: auto; margin-top: 8px; padding: 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-background); box-shadow: 0 12px 32px rgb(19 33 28 / 16%); }
+.watchdog-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.watchdog-panel-heading h2 { margin: 0; font: 600 15px/1.4 Manrope, sans-serif; }
+.watchdog-panel-heading p { margin-top: 3px; color: var(--color-muted); font-size: 12px; }
+.watchdog-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-surface); font-size: 12px; }
+.watchdog-settings label { display: flex; align-items: center; gap: 6px; }
+.watchdog-settings input[type="number"] { width: 64px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background); color: var(--color-text); }
+.project-hints-caption { color: var(--color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.tutor-hint-list { display: grid; gap: 12px; margin-top: 12px; }
+.tutor-hint-card { padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; overflow-wrap: anywhere; }
+.tutor-hint-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.tutor-hint-meta h3 { margin: 0; color: var(--color-accent); font: 600 12px/1.5 Manrope, sans-serif; }
+.tutor-hint-meta span { color: var(--color-muted); font-size: 12px; }
+.tutor-hint-card > p { margin-top: 6px; font-size: 13px; }
+.tutor-hint-next { color: var(--color-muted); }
+.tutor-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tutor-hint-actions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-background); font-size: 12px; }
+.tutor-hint-actions button:first-child { border-color: var(--color-accent); background: var(--color-accent); color: white; }
+.tutor-hint-actions button:hover:not(:disabled) { border-color: var(--color-accent); }
+.tutor-hint-actions button:disabled { opacity: .6; cursor: default; }
+.project-hints-error { margin-top: 8px; color: var(--color-error); font-size: 12px; }
+[data-theme="dark"] .watchdog-indicator.has-hints { background: #392c17; color: #ffd28d; }

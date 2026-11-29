@@ -16,6 +16,8 @@ import AssistantMessage from './AssistantMessage'
 import TypingIndicator from './TypingIndicator'
 import ProjectSelector from './ProjectSelector'
 import ReconnectProject from './ReconnectProject'
+import ProjectHints from '../watchdog/ProjectHints'
+import { HintPromotion } from '../watchdog/HintPromotion'
 import { keepFocusInDialog } from '../lib/dialog'
 
 const AnalyticsPage = lazy(() => import('../statistics/StatisticsPage').then(module => ({ default: module.StatisticsPage })))
@@ -35,6 +37,7 @@ function initialTheme(): Theme {
 
 export default function Workspace({ user, csrfToken, onLogout }: { user: User; csrfToken: string; onLogout: () => Promise<void> }) {
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  const [hintPromotion] = useState(() => new HintPromotion())
   const settingsRef = useRef<HTMLDialogElement>(null)
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/')
   const routeChatId = route.startsWith('/chat/') ? route.split('/')[2] : undefined
@@ -63,15 +66,19 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const isTeacher = user.role === 'teacher'
 
   useLayoutEffect(() => {
+    return () => hintPromotion.invalidate()
+  }, [hintPromotion, route, activeChat?.id, projectId, pending])
+
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     try { localStorage.setItem('folio-theme', theme) } catch { /* The selected theme still works for this session. */ }
   }, [theme])
 
   useEffect(() => {
-    const navigate = () => { setRoute(window.location.hash.slice(1) || '/'); setActivity(null); setEditor(null); setReconnectId(''); mobileSidebarRef.current?.close() }
+    const navigate = () => { hintPromotion.invalidate(); setRoute(window.location.hash.slice(1) || '/'); setActivity(null); setEditor(null); setReconnectId(''); mobileSidebarRef.current?.close() }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  }, [hintPromotion])
 
   useEffect(() => {
     const searchShortcut = (event: KeyboardEvent) => {
@@ -94,15 +101,26 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     return () => cancelAnimationFrame(frame)
   }, [subject?.id, activeChat?.id, editor, activity])
 
-  function setDraft(text: string) {
-    if (activeChat) setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, draft: text } : chat))
-    else if (subject) setSubjectDrafts(current => ({ ...current, [subject.id]: text }))
+  function setDraft(update: string | ((draft: string) => string)) {
+    const nextDraft = (current: string) => typeof update === 'function' ? update(current) : update
+    if (activeChat) setChats(current => current.map(chat => chat.id === activeChat.id ? { ...chat, draft: nextDraft(chat.draft ?? '') } : chat))
+    else if (subject) setSubjectDrafts(current => ({ ...current, [subject.id]: nextDraft(current[subject.id] ?? '') }))
+  }
+
+  async function addHintToChat(loadContext: () => Promise<string | null>) {
+    if (pending || !subject) return
+    const applied = await hintPromotion.apply(async () => {
+      const context = await loadContext()
+      return (window.location.hash.slice(1) || '/') === route ? context : null
+    }, setDraft)
+    if (applied) requestAnimationFrame(() => composerRef.current?.focus())
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
     if (!subject || !text || pending) return
+    hintPromotion.invalidate()
     if (await send(subject, text, projectId, activeChat)) {
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
     }
@@ -121,6 +139,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   }
 
   function startProjectChat(id: string) {
+    hintPromotion.invalidate()
     setReconnectId('')
     setSelectedProject(id)
     if (activeChat && subject && id !== projectId) {
@@ -174,6 +193,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         </div>
         <footer className="composer-area">
           {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat, draft)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
+          {projectId && <ProjectHints projectId={projectId} csrfToken={csrfToken} canAsk={!pending} onAddToChat={addHintToChat} />}
           <ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} />
           {reconnectId && activeChat && <ReconnectProject name={projects.find(project => project.id === reconnectId)?.name ?? 'selected project'} pending={pending}
             onConfirm={() => { void reconnectProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}

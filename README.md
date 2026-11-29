@@ -158,8 +158,46 @@ The printed MCP URL also supports external clients using a bearer token for the 
 user. `REMOTE_CONNECT_TOKEN` can supply an existing device or browser-session token.
 Mock tokens and knowledge-service keys are not accepted. No local listening port is
 needed. All files within the selected root are in scope; symlinks are blocked and
-reads/searches are bounded. The CLI supports macOS and Linux. File watching and
-change notifications are deferred.
+reads/searches are bounded. The CLI supports macOS and Linux.
+
+To also review saved code changes in the background, run from the repository root:
+
+```sh
+make -C backend connect-watch DIR=/absolute/path/to/project
+```
+
+Override `DEBOUNCE_SECONDS` and `IDLE_SECONDS` for faster manual testing:
+
+```sh
+make -C backend connect-watch DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SECONDS=5
+```
+
+Watching is opt-in. The CLI snapshots supported code files, groups saves with a
+3-second trailing debounce, and submits meaningful changes after 25 seconds of
+inactivity. `--debounce-seconds` and `--idle-seconds` adjust those timings. This is
+an idle heuristic, not function completion detection; unsaved IDE edits are not
+visible. Tree-sitter function tracking is deferred.
+
+The backend triages candidates and verifies suspected bugs with read-only project
+tools before publishing a hint. Review runs outside the chat history. Hints appear
+separately in the selected project's workspace and in the CLI terminal. The hint's
+follow-up action fills the composer without sending a message. Browser notifications
+are optional and require permission through the workspace button; they appear only
+while the tab is hidden. Keep the website open for browser delivery.
+
+New saves invalidate older in-flight reviews. Flagged code is rechecked after
+further edits; a triage `SKIP` alone does not mark a finding fixed. Active hints
+persist across page reloads, while watcher snapshots and pending evaluations reset
+on reconnect or backend restart. Source diffs and tool-read code are sent to the
+configured model provider. Watcher filtering does not change the existing MCP
+filesystem access policy.
+
+Project IDs remain stable across reconnects; each connection gets its own session
+ID. Browser hint updates use persisted hint versions so restarting CLI revisions
+cannot prevent updates or resolved hints from clearing.
+Saved changes and dismissals also invalidate pending reviews through a persisted
+per-file generation check in the hint transaction. Dismissed hints stay suppressed
+for that revision; a later saved change allows a fresh review.
 
 ### Configuration
 
@@ -188,11 +226,31 @@ See [compose.yaml](compose.yaml) for container configuration.
 
 ### Validation and code quality
 
+Keep tests small and focused on behavior that matters to the demo:
+
+- Backend `tests/unit/` runs without external infrastructure; `tests/integration/`
+  requires PostgreSQL or a live server. Name files by feature or responsibility.
+  Keep database-backed app fixtures in `tests/integration/conftest.py` and shared setup
+  in helper modules, never imported from another test file.
+- Start with one happy path per feature. Add consequential failure cases and
+  regressions for broken flows, data loss, duplicate model requests, or access bugs.
+  No coverage target or tests for trivial delegation and framework behavior.
+- Assert observable results. Avoid private state, internal call order, exact prompt
+  wording, log formatting, and large snapshots. Check call counts only when they
+  matter, such as preventing duplicate paid requests.
+- Mock external providers, not every internal collaborator. Use explicit times
+  and synchronization events instead of real waiting. Prefer plain pytest functions
+  for new Python tests; do not rewrite existing classes just for style.
+- Keep frontend logic tests in `frontend/tests/` using Node's test runner. Manually
+  smoke-test the main browser journey before a demo; comprehensive UI tests are
+  outside the current scope. Remove redundant tests when stronger coverage replaces them.
+
 From the repository root:
 
 ```sh
 make -C backend check
-TEST_DATABASE_URL=postgresql://knowledge:knowledge@localhost:5432/knowledge make -C backend test
+make -C backend test-unit
+TEST_DATABASE_URL=postgresql://knowledge:knowledge@localhost:5432/knowledge make -C backend test-integration
 npm --prefix frontend test
 npm --prefix frontend run lint
 npm --prefix frontend run build
@@ -202,6 +260,9 @@ Backend tests skip database cases without `TEST_DATABASE_URL`. Database tests cr
 isolated schemas and remove them afterward; the role needs schema creation/deletion
 permission. Providers are mocked, so automated checks do not make paid LLM or
 embedding calls. Real model quality and browser flows need separate checks.
+Run the fast unit and frontend tests while iterating. Run database integration tests
+when changing API/persistence behavior and before a demo; a run with skipped
+database tests does not verify those flows.
 Frontend HTTP regressions use Node's built-in test runner without extra dependencies.
 
 `make check` runs Ruff lint and ty, without formatting. Formatting is manual;

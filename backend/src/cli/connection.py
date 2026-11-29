@@ -10,7 +10,9 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketExce
 
 from cli.filesystem import ReadOnlyFilesystem
 from cli.server import create_server
+from cli.terminal_hints import display_hint
 from cli.transport import websocket_transport
+from cli.watcher import ProjectWatcher
 
 
 def websocket_url(backend: str) -> str:
@@ -38,7 +40,18 @@ def websocket_url(backend: str) -> str:
     )
 
 
-async def run(directory: Path, backend: str, token: str, project_id: str | None = None, name: str | None = None, web_url: str | None = None) -> None:
+async def run(
+    directory: Path,
+    backend: str,
+    token: str,
+    project_id: str | None = None,
+    name: str | None = None,
+    web_url: str | None = None,
+    *,
+    watch: bool = False,
+    debounce_seconds: float = 3,
+    idle_seconds: float = 25,
+) -> None:
     url = websocket_url(backend)
     filesystem = ReadOnlyFilesystem(directory)
     try:
@@ -55,34 +68,91 @@ async def run(directory: Path, backend: str, token: str, project_id: str | None 
             welcome = json.loads(await asyncio.wait_for(websocket.recv(), timeout=10))
             if welcome.get("type") != "connected":
                 raise ValueError("Backend did not accept the connection")
+            connection_id = str(welcome["connection_id"])
+            session_id = welcome.get("session_id")
+            if watch and (not isinstance(session_id, str) or not session_id):
+                raise ValueError("Saved-file review requires a backend that supplies a connection session ID")
             print(f"Project: {name or filesystem.root.name}\nStatus: Connected", flush=True)
             print(f"Read-only directory: {filesystem.root}", flush=True)
             print(
-                f"MCP URL: {backend.rstrip('/')}/api/remote-connect/mcp/?connection_id={welcome['connection_id']}",
+                f"MCP URL: {backend.rstrip('/')}/api/remote-connect/mcp/?connection_id={connection_id}",
                 flush=True,
             )
             if web_url:
                 print(f"Open chat: {web_url}", flush=True)
             print("Keep this process running. Press Ctrl+C to disconnect.", flush=True)
-            async with websocket_transport(websocket) as (read, write):
-                await server.run(read, write, server.create_initialization_options())
+            if watch:
+                print(f"Watch: starting saved-file review ({debounce_seconds:g}s debounce, {idle_seconds:g}s idle).", flush=True)
+            async with websocket_transport(websocket) as (read, write, events, send_event):
+                closed = asyncio.Event()
+
+                async def consume_events() -> None:
+                    try:
+                        async with events:
+                            async for event in events:
+                                await display_hint(event)
+                    finally:
+                        closed.set()
+
+                async def watch_project() -> None:
+                    assert isinstance(session_id, str)
+                    watcher = ProjectWatcher(
+                        filesystem,
+                        send_event,
+                        connection_id,
+                        session_id,
+                        debounce_seconds,
+                        idle_seconds,
+                    )
+                    await watcher.run()
+
+                async with anyio.create_task_group() as tasks:
+                    tasks.start_soon(consume_events)
+                    tasks.start_soon(server.run, read, write, server.create_initialization_options())
+                    if watch:
+                        tasks.start_soon(watch_project)
+                    await closed.wait()
+                    tasks.cancel_scope.cancel()
     finally:
         filesystem.close()
 
 
 class RemoteClient:
-    def __init__(self, backend: str, token: str, project: dict, web_url: str) -> None:
+    def __init__(
+        self,
+        backend: str,
+        token: str,
+        project: dict,
+        web_url: str,
+        *,
+        watch: bool = False,
+        debounce_seconds: float = 3,
+        idle_seconds: float = 25,
+    ) -> None:
         self.backend = backend
         self.token = token
         self.project = project
         self.web_url = web_url
+        self.watch = watch
+        self.debounce_seconds = debounce_seconds
+        self.idle_seconds = idle_seconds
 
     async def connect(self) -> None:
         delay = 1
         while True:
             started = time.monotonic()
             try:
-                await run(Path(self.project["directory"]), self.backend, self.token, self.project["id"], self.project["name"], self.web_url)
+                await run(
+                    Path(self.project["directory"]),
+                    self.backend,
+                    self.token,
+                    self.project["id"],
+                    self.project["name"],
+                    self.web_url,
+                    watch=self.watch,
+                    debounce_seconds=self.debounce_seconds,
+                    idle_seconds=self.idle_seconds,
+                )
             except InvalidStatus as exc:
                 if exc.response.status_code in {401, 403}:
                     raise ValueError("CLI sign-in expired or was revoked. Run remote-connect again to sign in.") from None

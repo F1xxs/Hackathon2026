@@ -92,3 +92,47 @@ CREATE TABLE IF NOT EXISTS remote_projects (
     device_id text REFERENCES remote_devices(id) ON DELETE SET NULL,
     name text NOT NULL, connected_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS watchdog_project_settings (
+    project_id text PRIMARY KEY REFERENCES remote_projects(id) ON DELETE CASCADE,
+    enabled boolean NOT NULL DEFAULT true,
+    triage_model text NOT NULL DEFAULT '',
+    cooldown_seconds double precision NOT NULL DEFAULT 30 CHECK (cooldown_seconds >= 0 AND cooldown_seconds <= 600),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS watchdog_hints (
+    id text PRIMARY KEY,
+    project_id text NOT NULL REFERENCES remote_projects(id) ON DELETE CASCADE,
+    path text NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    content_hash text NOT NULL,
+    start_line integer NOT NULL CHECK (start_line > 0),
+    end_line integer NOT NULL CHECK (end_line >= start_line),
+    message text NOT NULL,
+    verification_status text NOT NULL DEFAULT 'verified' CHECK (verification_status IN ('verified')),
+    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'dismissed', 'cleared')),
+    event_id text NOT NULL,
+    session_id text NOT NULL DEFAULT 'legacy',
+    hint_version bigint NOT NULL DEFAULT 1 CHECK (hint_version > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    promoted_at timestamptz,
+    dismissed_at timestamptz,
+    cleared_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS watchdog_file_states (
+    project_id text NOT NULL REFERENCES remote_projects(id) ON DELETE CASCADE,
+    path text NOT NULL,
+    session_id text NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    content_hash text NOT NULL,
+    generation bigint NOT NULL DEFAULT 1 CHECK (generation > 0),
+    suppressed boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (project_id,path)
+);
+ALTER TABLE watchdog_hints ADD COLUMN IF NOT EXISTS session_id text NOT NULL DEFAULT 'legacy';
+ALTER TABLE watchdog_hints ADD COLUMN IF NOT EXISTS hint_version bigint NOT NULL DEFAULT 1 CHECK (hint_version > 0);
+CREATE UNIQUE INDEX IF NOT EXISTS watchdog_hints_active_path
+    ON watchdog_hints(project_id, path) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS watchdog_hints_active_project
+    ON watchdog_hints(project_id, created_at) WHERE status = 'active';

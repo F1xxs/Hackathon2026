@@ -15,11 +15,11 @@ class ChatCompletion:
     async def close(self) -> None:
         await self.client.aclose()
 
-    async def complete(self, messages: list[dict], tools: list[dict], *, allow_tools: bool = True) -> dict:
-        if not self.settings.llm_model or not self.settings.llm_api_key.get_secret_value():
+    async def complete(self, messages: list[dict], tools: list[dict], *, allow_tools: bool = True, model: str | None = None, max_tokens: int = 4096) -> dict:
+        if not (model or self.settings.llm_model) or not self.settings.llm_api_key.get_secret_value():
             logger.warning("Project tutor configuration missing model_or_api_key")
             raise ApiError(502, "llm_unavailable", "Configure the LLM model and API key before using the tutor.")
-        payload: dict = {"model": self.settings.llm_model, "messages": messages, "max_tokens": 4096}
+        payload: dict = {"model": model or self.settings.llm_model, "messages": messages, "max_tokens": max_tokens}
         if tools:
             payload.update(tools=tools, tool_choice="auto" if allow_tools else "none")
         stage = "provider_request"

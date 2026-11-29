@@ -6,8 +6,10 @@ TY := $(UV) run ty
 PYTHON_PATHS := src tests
 DIR ?= .
 BACKEND_URL ?= http://127.0.0.1:8000
+DEBOUNCE_SECONDS ?= 3
+IDLE_SECONDS ?= 25
 
-.PHONY: help sync run connect projects logout package test lint typecheck format format-check check fix
+.PHONY: help sync run connect connect-watch projects logout package test test-unit test-integration lint typecheck format format-check check fix
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"; print "Usage: make <target>\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,11 +23,21 @@ run: ## Run the backend with auto-reload
 connect: ## Connect DIR read-only; browser approval is remembered
 	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)"
 
+connect-watch: ## Connect DIR and review saved changes; configure DEBOUNCE_SECONDS and IDLE_SECONDS
+	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)" --watch \
+		--debounce-seconds "$(DEBOUNCE_SECONDS)" --idle-seconds "$(IDLE_SECONDS)"
+
 package: ## Build the Python package
 	$(UV) build
 
 test: ## Run the Python unit and integration tests
 	$(UV) run pytest -q
+
+test-unit: ## Run fast tests without a database or server
+	$(UV) run pytest tests/unit -q
+
+test-integration: ## Run integration tests (requires TEST_DATABASE_URL)
+	$(UV) run pytest tests/integration -q
 
 lint: ## Check Python lint rules
 	$(RUFF) check $(PYTHON_PATHS)

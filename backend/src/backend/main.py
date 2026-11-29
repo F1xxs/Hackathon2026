@@ -29,6 +29,7 @@ from backend.remote_connect.gateway import MCPGateway
 from backend.remote_connect.device_router import router as device_router
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.remote_connect.router import create_router
+from backend.schemas.watchdog import WatchdogProjectSettings
 from backend.services.embeddings import EmbeddingError, Embeddings
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
@@ -36,6 +37,15 @@ from backend.services.chat_completion import ChatCompletion
 from backend.services.project_tutor import ProjectTutor
 from backend.services.project_context import ProjectContext
 from backend.services.vision import Vision
+from backend.watchdog.coordinator import WatchdogCoordinator
+from backend.watchdog.hub import HintEventHub
+from backend.watchdog.pipeline import ReviewPipeline
+from backend.watchdog.publisher import HintPublisher
+from backend.watchdog.reviewer import WatchdogReviewer
+from backend.watchdog.router import create_watchdog_router
+from backend.watchdog.scheduler import ReviewScheduler
+from backend.watchdog.settings_store import WatchdogSettingsStore
+from backend.watchdog.store import WatchdogStore
 from backend.workers.indexer import IndexWorker
 from backend.workers.tutor import TutorWorker
 
@@ -77,12 +87,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_request_logging()
     registry = ConnectionRegistry()
     gateway = MCPGateway(registry)
+    database = Database(settings)
+    hint_hub = HintEventHub()
+    hint_publisher = HintPublisher(hint_hub, registry)
+    watchdog_store = WatchdogStore(database)
+    watchdog_project_settings = WatchdogSettingsStore(
+        database,
+        WatchdogProjectSettings(
+            enabled=settings.watchdog_enabled,
+            triage_model=settings.watchdog_triage_model,
+            cooldown_seconds=settings.watchdog_cooldown_seconds,
+        ),
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         async with AsyncExitStack() as resources:
             settings.storage_dir.mkdir(parents=True, exist_ok=True)
-            database = Database(settings)
             resources.callback(database.pool.close)
             await run_in_threadpool(database.open)
             if settings.create_test_teacher:
@@ -99,6 +120,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             completion = ChatCompletion(settings)
             resources.push_async_callback(completion.close)
             app.state.project_tutor = ProjectTutor(registry, completion, persona=settings.tutor_persona)
+            scheduler = ReviewScheduler(settings)
+            watchdog = WatchdogCoordinator(watchdog_store, scheduler, settings)
+            review_pipeline = ReviewPipeline(
+                watchdog_store,
+                watchdog_project_settings,
+                WatchdogReviewer(registry, completion, settings),
+                hint_publisher,
+                scheduler,
+                settings,
+                watchdog.is_current,
+            )
+            app.state.watchdog = watchdog
+            await scheduler.start(review_pipeline.run)
+            resources.push_async_callback(scheduler.stop)
             worker = IndexWorker(database, embeddings, settings, vision)
             app.state.tutor_worker = TutorWorker(database, app.state.llm)
             if settings.worker_enabled:
@@ -253,6 +288,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(material_preview_router)
     app.include_router(device_router)
     app.include_router(create_router(registry))
+    app.include_router(create_watchdog_router(
+        watchdog_store, hint_hub, settings, watchdog_project_settings, hint_publisher,
+    ))
     app.mount("/api/remote-connect/mcp", gateway)
     return app
 

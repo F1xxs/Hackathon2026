@@ -25,3 +25,17 @@ def test_domain_settings_keep_existing_environment_names_and_precedence(tmp_path
 def test_domain_validation_remains_enforced(values):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **values)
+
+
+def test_watchdog_limits_and_models_are_configurable(monkeypatch):
+    monkeypatch.setenv('WATCHDOG_TRIAGE_MODEL', 'cheap-model')
+    monkeypatch.setenv('WATCHDOG_VERIFICATION_MODEL', 'verify-model')
+    monkeypatch.setenv('WATCHDOG_COOLDOWN_SECONDS', '17.5')
+    monkeypatch.setenv('WATCHDOG_MAX_PENDING', '12')
+    monkeypatch.setenv('WATCHDOG_TIMEOUT_SECONDS', '9')
+    settings = Settings(_env_file=None)
+    assert settings.watchdog_triage_model == 'cheap-model'
+    assert settings.watchdog_verification_model == 'verify-model'
+    assert settings.watchdog_cooldown_seconds == 17.5
+    assert settings.watchdog_max_pending == 12
+    assert settings.watchdog_timeout_seconds == 9

@@ -46,6 +46,7 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
 
         await websocket.accept()
         connection_id = str(uuid4())
+        session_id = str(uuid4())
         remote: RemoteConnection | None = None
         reserved = False
         try:
@@ -73,9 +74,9 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
             if not await run_in_threadpool(remember_project):
                 await websocket.close(code=1008, reason="Project belongs to another account")
                 return
-            await websocket.send_json({"type": "connected", "connection_id": connection_id})
+            await websocket.send_json({"type": "connected", "connection_id": connection_id, "session_id": session_id})
             async with (
-                websocket_transport(websocket) as (read, write, disconnected),
+                websocket_transport(websocket) as (read, write, events, send_event, disconnected),
                 ClientSession(read, write, read_timeout_seconds=timedelta(seconds=15)) as session,
             ):
                 with anyio.fail_after(10):
@@ -92,9 +93,22 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                 remote = RemoteConnection(
                     info=info, user_id=user_id, session=session, tools=definitions.tools,
                     device_id=user.get("device_id"), expires_at=user["expires_at"], disconnect=disconnect,
+                    send_event=send_event,
+                    session_id=session_id,
                 )
                 registry.add(remote)
-                try:
+                await websocket.app.state.watchdog.reset_project(connection_id)
+
+                async def handle_bridge_events() -> None:
+                    async with events:
+                        async for event in events:
+                            try:
+                                await websocket.app.state.watchdog.handle_event(remote, user, event)
+                            except (ValidationError, ValueError) as exc:
+                                fields = [error["loc"] for error in exc.errors()] if isinstance(exc, ValidationError) else []
+                                logger.warning("Remote bridge event rejected fields=%s", fields)
+
+                async def keepalive() -> None:
                     while not disconnected.is_set():
                         with anyio.move_on_after(15):
                             await disconnected.wait()
@@ -105,7 +119,16 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                         except HTTPException:
                             await disconnect()
                             break
+
+                try:
+                    async with anyio.create_task_group() as tasks:
+                        tasks.start_soon(handle_bridge_events)
+                        tasks.start_soon(keepalive)
+                        await disconnected.wait()
+                        tasks.cancel_scope.cancel()
                 finally:
+                    with anyio.CancelScope(shield=True):
+                        await websocket.app.state.watchdog.reset_project(connection_id)
                     registry.remove(connection_id, remote)
         except WebSocketDisconnect:
             pass

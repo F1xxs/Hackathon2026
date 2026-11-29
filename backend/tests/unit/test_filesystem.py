@@ -20,7 +20,9 @@ class FilesystemTests(unittest.TestCase):
         self.addCleanup(self.filesystem.close)
 
     def test_read_list_and_search(self) -> None:
-        self.assertEqual(self.filesystem.read_file("app.py")["content"], "first line\nneedle here\n")
+        self.assertEqual(
+            self.filesystem.read_file("app.py")["content"], "first line\nneedle here\n"
+        )
         self.assertIn(
             {"name": "app.py", "type": "file"},
             self.filesystem.list_directory()["entries"],
@@ -31,7 +33,9 @@ class FilesystemTests(unittest.TestCase):
                 {"path": "app.py", "line": 2, "text": "needle here"},
             ],
         )
-        self.assertEqual((self.root / "app.py").read_text(), "first line\nneedle here\n")
+        self.assertEqual(
+            (self.root / "app.py").read_text(), "first line\nneedle here\n"
+        )
 
     def test_absolute_and_parent_paths_are_blocked(self) -> None:
         for path in (str(self.outside), "../secret.txt", "nested/../../secret.txt"):
@@ -44,7 +48,9 @@ class FilesystemTests(unittest.TestCase):
 
     def test_symlink_files_and_directories_are_blocked(self) -> None:
         (self.root / "escape.txt").symlink_to(self.outside)
-        (self.root / "escape-dir").symlink_to(self.outside.parent, target_is_directory=True)
+        (self.root / "escape-dir").symlink_to(
+            self.outside.parent, target_is_directory=True
+        )
         (self.root / "internal.txt").symlink_to(self.root / "app.py")
         for path in ("escape.txt", "escape-dir/secret.txt", "internal.txt"):
             with self.subTest(path=path), self.assertRaises(OSError):

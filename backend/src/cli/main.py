@@ -11,6 +11,13 @@ from cli.device_login import DeviceLogin
 from cli.state import LocalState
 
 
+def positive_seconds(value: str) -> float:
+    seconds = float(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return seconds
+
+
 async def execute(arguments: argparse.Namespace) -> None:
     backend = arguments.backend.rstrip("/")
     websocket_url(backend)
@@ -35,7 +42,15 @@ async def execute(arguments: argparse.Namespace) -> None:
             print("No saved projects. Run remote-connect /path/to/project first.")
         return
     project = state.project(backend, credentials["user_id"], arguments.directory, arguments.name)
-    await RemoteClient(backend, credentials["token"], project, arguments.web_url).connect()
+    await RemoteClient(
+        backend,
+        credentials["token"],
+        project,
+        arguments.web_url,
+        watch=arguments.watch,
+        debounce_seconds=arguments.debounce_seconds,
+        idle_seconds=arguments.idle_seconds,
+    ).connect()
 
 
 def main() -> None:
@@ -45,6 +60,9 @@ def main() -> None:
     connect.add_argument("directory", nargs="?", default=".")
     connect.add_argument("--name", help="Remember this project with a friendly name")
     connect.add_argument("--web-url", default="http://localhost:5173", help="Website URL printed after connecting")
+    connect.add_argument("--watch", action="store_true", help="Review saved code changes after an idle period")
+    connect.add_argument("--debounce-seconds", type=positive_seconds, default=3, help="Trailing file-event debounce (default: 3)")
+    connect.add_argument("--idle-seconds", type=positive_seconds, default=25, help="Quiet period before review (default: 25)")
     logout = commands.add_parser("logout", help="Revoke this backend's saved CLI sign-in")
     projects = commands.add_parser("projects", help="List this account's remembered projects")
     for command in (connect, logout, projects):

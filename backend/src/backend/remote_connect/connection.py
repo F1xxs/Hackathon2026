@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from uuid import uuid4
 
 from mcp import ClientSession
 from mcp.types import Tool
@@ -17,3 +18,5 @@ class RemoteConnection:
     device_id: str | None = None
     expires_at: datetime | None = None
     disconnect: Callable[[], Awaitable[None]] | None = None
+    send_event: Callable[[dict], Awaitable[None]] | None = None
+    session_id: str = field(default_factory=lambda: str(uuid4()))
