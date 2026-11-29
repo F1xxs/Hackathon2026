@@ -6,12 +6,12 @@ import type { User } from '../api/types'
 
 const chatHref = (id: string) => `#/chat/${encodeURIComponent(id)}`
 
-export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading, onDelete, deletingChatId, pending, mobile = false }: {
+export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, onNewChat, analytics, catalogLoading, onDelete, deletingChatId, pending, mobile = false }: {
   chats: Chat[]; activeId?: string; activeSubjectId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
   user: User; mobile?: boolean
   onDelete: (chat: Chat) => void; deletingChatId: string | null; pending: boolean
-  subjects: Subject[]; onCreate: () => void; analytics: boolean; catalogLoading: boolean
+  subjects: Subject[]; onCreate: () => void; onNewChat: (subject: Subject) => void; analytics: boolean; catalogLoading: boolean
 }) {
   const treeId = useId()
   const initials = user.display_name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase()
@@ -35,7 +35,7 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
     <nav className="subject-nav" aria-label="Subjects and conversations">
       <section className="pinned-chats" aria-labelledby={`${treeId}-pinned`}>
         <button className="subject-toggle" id={`${treeId}-pinned`} aria-expanded={pinsExpanded} aria-controls={`${treeId}-pinned-list`} onClick={() => setCollapsed(current => current.includes('pinned') ? current.filter(id => id !== 'pinned') : [...current, 'pinned'])}>
-          <Icon name="bookmark" /><span className="subject-name">Pinned chats</span><span className="subject-toggle-sign" aria-hidden="true">{pinsExpanded ? '−' : '+'}</span>
+          <Icon name="bookmark" /><span className="subject-name">Pinned chats</span><span className="subject-toggle-sign" aria-hidden="true"><Icon name={pinsExpanded ? 'chevronDown' : 'chevronRight'} /></span>
         </button>
         <div id={`${treeId}-pinned-list`} hidden={!pinsExpanded}>
           {pinned.length > 0 ? <ul className="chat-list">{pinned.map(chat => <li key={chat.id}>
@@ -43,19 +43,23 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
           </li>)}</ul> : <p className="pinned-empty">{hasPins && query ? 'No pinned chats match your search.' : 'Use the bookmark in a chat to pin it here.'}</p>}
         </div>
       </section>
-      <div className="nav-subject-heading"><p className="nav-label">Your subjects</p>{user.role === 'teacher' && <button className="icon-button" aria-label="Create subject" disabled={catalogLoading} onClick={onCreate}><Icon name="plus" /></button>}</div>
+      <div className="nav-subject-heading"><p className="nav-label">Your subjects</p>{user.role === 'teacher' && <button type="button" className="text-button create-subject" disabled={catalogLoading} onClick={onCreate}><Icon name="book" />Create subject</button>}</div>
       {groups.filter(group => !query || group.chats.length > 0 || group.subject.title.toLowerCase().includes(query)).map(({ subject, chats: items }) => {
         const expanded = !collapsed.includes(subject.id)
         return <section className="subject-group" key={subject.id}>
           <div className="subject-row">
+            <button type="button" className="subject-toggle-button" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${subject.title} chats`} title={`${expanded ? 'Hide' : 'Show'} chats`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
+              <Icon name={expanded ? 'chevronDown' : 'chevronRight'} />
+            </button>
             <a className={`subject-link${subject.id === activeSubjectId ? (activeId ? ' is-current' : ' is-active') : ''}`} href={`#/subject/${subject.id}`} aria-current={subject.id === activeSubjectId && !activeId ? 'page' : undefined} onClick={() => {
-              // A second click on the open subject folds its chats; otherwise opening it unfolds them.
-              const reopening = subject.id === activeSubjectId && !activeId
-              setCollapsed(current => reopening && !current.includes(subject.id) ? [...current, subject.id] : current.filter(id => id !== subject.id))
+              setCollapsed(current => current.filter(id => id !== subject.id))
               onNavigate()
             }}><span className="subject-name">{subject.title}</span></a>
-            <button className="subject-toggle-button" aria-expanded={expanded} aria-controls={`${treeId}-${subject.id}`} aria-label={`${expanded ? 'Hide' : 'Show'} ${subject.title} chats`} onClick={() => setCollapsed(current => current.includes(subject.id) ? current.filter(id => id !== subject.id) : [...current, subject.id])}>
-              <span className="subject-toggle-sign" aria-hidden="true">{expanded ? '−' : '+'}</span>
+            <button type="button" className="subject-new-chat" aria-label={`New chat in ${subject.title}`} title={`New chat in ${subject.title}`} disabled={catalogLoading || pending} onClick={() => {
+              setCollapsed(current => current.filter(id => id !== subject.id))
+              onNewChat(subject)
+            }}>
+              <Icon name="plus" />
             </button>
           </div>
           <ul id={`${treeId}-${subject.id}`} className="chat-list" hidden={!expanded}>{items.map(chat => <li key={chat.id}><a href={chatHref(chat.id)} className={chat.id === activeId ? 'chat-link is-active' : 'chat-link'} aria-current={chat.id === activeId ? 'page' : undefined} title={chat.title} onClick={onNavigate}><span>{chat.title}</span></a>{deleteButton(chat)}</li>)}</ul>

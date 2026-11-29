@@ -3,17 +3,20 @@
 .sidebar :is(.analytics-link, .new-chat-link).is-active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 28%, var(--color-surface)); }
 .nav-subject-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .nav-subject-heading .nav-label { margin: 0; }
-/* Sidebar subject: the name opens the subject page, +/− shows or hides its chats. */
+/* Separate opening a subject, folding its history, and starting a fresh chat. */
 .subject-row { display: flex; align-items: center; gap: 4px; }
-.subject-link { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 40px; margin-left: -10px; padding: 0 10px; border-radius: 6px; }
+.subject-link { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 40px; padding: 0 6px; border-radius: 6px; }
 .subject-link .subject-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subject-link:hover { background: var(--color-mint); }
 .subject-link.is-active { background: var(--color-mint); color: var(--color-accent); }
 .subject-link.is-current { color: var(--color-accent); }
-.subject-toggle-button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 6px; background: transparent; }
-.subject-toggle-button:hover { background: var(--color-mint); }
-@media (max-width: 760px) { .subject-link { min-height: 44px; } .subject-toggle-button { width: 40px; height: 40px; } }
-.nav-subject-heading .icon-button { width: 28px; height: 28px; color: var(--color-accent); }
+.subject-toggle-button, .subject-new-chat { display: grid; place-items: center; flex: none; width: 32px; height: 36px; padding: 0; border-radius: 6px; background: transparent; color: var(--color-muted); }
+.subject-toggle-button:hover, .subject-new-chat:hover:not(:disabled) { background: var(--color-mint); color: var(--color-accent); }
+.subject-new-chat { color: var(--color-accent); }
+.subject-group .chat-list { margin-left: 24px; }
+.nav-subject-heading { gap: 8px; }
+.nav-subject-heading .create-subject { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--color-accent); }
+@media (max-width: 760px) { .subject-link { min-height: 44px; } .subject-toggle-button, .subject-new-chat { width: 44px; height: 44px; } .nav-subject-heading .create-subject { min-height: 44px; } }
 .subject-selection-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 .subject-selection-heading p { margin-top: 8px; color: var(--color-muted); }
 .primary-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 42px; padding: 10px 16px; border-radius: 6px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; font-size: 13px; white-space: nowrap; }
