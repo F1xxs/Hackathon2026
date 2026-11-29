@@ -27,7 +27,7 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
   return <>
     <div className="sidebar-brand">
       <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
-      <button type="button" className={`icon-button collapse-button${mobile ? ' dialog-close' : ''}`} aria-label={mobile ? 'Close navigation' : 'Hide sidebar'} onClick={onCollapse}>{mobile ? <span aria-hidden="true">×</span> : <Icon name="panel" />}</button>
+      {mobile && <button type="button" className="icon-button collapse-button dialog-close" aria-label="Close navigation" onClick={onCollapse}><span aria-hidden="true">×</span></button>}
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
     <button type="button" className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} aria-current={!analytics && !activeId ? 'page' : undefined} disabled={catalogLoading || subjects.length === 0} onClick={() => { window.location.hash = '/'; onNavigate() }}><Icon name="plus" />New study chat</button>

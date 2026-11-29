@@ -19,7 +19,7 @@ TUTOR_MAX_TOKENS = 8_192
 QUESTION_MAX_TOKENS = 4_096
 GRADE_MAX_TOKENS = 1_024
 CLASSIFICATION_MAX_TOKENS = 1_024
-INSIGHTS_MAX_TOKENS = 2_048
+INSIGHTS_MAX_TOKENS = 8_192  # the model reasons heavily before answering; 2048 was truncating ~1 in 2 runs
 EXTRACTION_MAX_TOKENS = 8_192
 ANALYTICS_CHAT_MAX_TOKENS = 8_192  # long statistics payloads; the model may also reason first
 
