@@ -4,7 +4,7 @@ import hashlib
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from backend.core.helpers import ApiError, uid
 from backend.schemas.llm import GeneratedQuestion, TutorReply
@@ -51,7 +51,7 @@ class ExtractedQuestion(GeneratedQuestion):
 
 
 class ExtractedQuestions(BaseModel):
-    questions: list[ExtractedQuestion] = Field(max_length=10)
+    questions: list[ExtractedQuestion]
 
 
 def normalized(text: str) -> str:
@@ -75,7 +75,7 @@ def teacher_questions(
             AND (%s::text IS NULL OR q.topic_id=%s) AND q.rubric<>''
             AND NOT EXISTS (SELECT 1 FROM test_presentations p WHERE p.chat_id=%s AND p.question_id=q.id)
             AND ((%s::text[] IS NULL AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.document_id=d.id)) OR d.id::text=ANY(%s::text[]))
-        ORDER BY q.id,q.version DESC LIMIT 10""",
+        ORDER BY q.id,q.version DESC""",
         (
             chat["subject_id"],
             topic_id,
@@ -204,7 +204,7 @@ def teacher_questions(
         ).fetchone()
         assert row is not None
         valid.append(row)
-    return valid[:10]
+    return valid
 
 
 def chat_questions(
@@ -221,8 +221,6 @@ def chat_questions(
             )
         selected.append(available.pop(question_id))
     for generated in reply.questions:
-        if len(selected) >= 10:
-            break
         # Enforce teacher-first even if the model invents a question despite available candidates.
         candidate = next(
             (q for q in available.values() if q["topic_id"] == generated.topic_id), None
@@ -231,4 +229,4 @@ def chat_questions(
             selected.append(available.pop(candidate["id"]))
         else:
             selected.append(save_question(conn, chat["subject_id"], generated))
-    return selected[:10]
+    return selected
