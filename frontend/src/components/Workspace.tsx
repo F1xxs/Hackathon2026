@@ -210,11 +210,12 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
 
   return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to main content</a>
-    <aside className="sidebar"><Sidebar {...sidebarProps} searchRef={desktopSearchRef} onCollapse={() => setSidebarHidden(true)} /></aside>
+    <button type="button" className="icon-button desktop-sidebar-toggle" aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!sidebarHidden} aria-controls="desktop-sidebar" onClick={() => setSidebarHidden(current => !current)}><Icon name="chevronRight" /></button>
+    <aside id="desktop-sidebar" className="sidebar" inert={sidebarHidden}><Sidebar {...sidebarProps} searchRef={desktopSearchRef} onCollapse={() => setSidebarHidden(true)} /></aside>
     <dialog className="mobile-sidebar-dialog" ref={mobileSidebarRef} aria-label="Subjects and conversations" onKeyDown={keepFocusInDialog} onClick={event => { if (event.target === event.currentTarget) closeSidebar() }}><div className="sidebar mobile-sidebar"><Sidebar {...sidebarProps} mobile searchRef={mobileSearchRef} onCollapse={closeSidebar} /></div></dialog>
     <main id="main-content" className="workspace" tabIndex={-1}>
       <header className="workspace-header">
-        <button className="icon-button show-sidebar" aria-label="Show sidebar" onClick={() => { if (window.matchMedia('(max-width: 760px)').matches) mobileSidebarRef.current?.showModal(); else setSidebarHidden(false) }}><Icon name="panel" /></button>
+        <button type="button" className="icon-button show-sidebar" aria-label="Show sidebar" onClick={() => mobileSidebarRef.current?.showModal()}><Icon name="chevronRight" /></button>
         <nav aria-label="Breadcrumb" className="breadcrumbs"><Icon name="book" /><a href="#/">My workspace</a><Icon name="chevronRight" />{analytics ? <span>Analytics</span> : subject ? <><a href={`#/subject/${subject.id}`}>{subject.title}</a><Icon name="chevronRight" /><span>{hasConversation ? 'Conversation' : 'New chat'}</span></> : <span>New chat</span>}</nav>
         <div className="header-actions">
         {isTeacher && subject && !analytics && <button type="button" className="manage-subject-button" onClick={() => setEditor(subject)}>Edit subject</button>}
