@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from psycopg import Connection
 from psycopg.rows import DictRow
 from pydantic import AwareDatetime, BeforeValidator
@@ -79,7 +79,8 @@ class Snapshot:
         }
         self.messages = conn.execute(
             """SELECT m.*,c.user_id FROM chat_messages m JOIN chats c ON c.id=m.chat_id
-            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND m.role='user' AND m.created_at>=%s AND m.created_at<%s""",
+            JOIN subjects s ON s.id=c.subject_id
+            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND m.role='user' AND m.created_at>=COALESCE(s.analytics_cleared_before,'-infinity'::timestamptz) AND m.created_at>=%s AND m.created_at<%s""",
             (subject_id, period.start, period.end),
         ).fetchall()
         self.clusters = {
@@ -91,12 +92,14 @@ class Snapshot:
         }
         self.presentations = conn.execute(
             """SELECT p.*,c.user_id FROM test_presentations p JOIN chats c ON c.id=p.chat_id
-            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND p.presented_at<%s ORDER BY p.presented_at,p.id""",
+            JOIN subjects s ON s.id=c.subject_id
+            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND p.presented_at>=COALESCE(s.analytics_cleared_before,'-infinity'::timestamptz) AND p.presented_at<%s ORDER BY p.presented_at,p.id""",
             (subject_id, period.end),
         ).fetchall()
         self.attempts = conn.execute(
             """SELECT a.*,p.chat_id FROM test_attempts a JOIN test_presentations p ON p.id=a.test_id
-            JOIN chats c ON c.id=p.chat_id JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND a.submitted_at<%s ORDER BY a.submitted_at,a.id""",
+            JOIN chats c ON c.id=p.chat_id JOIN subjects s ON s.id=c.subject_id
+            JOIN app_users u ON u.id=c.user_id AND u.role='student' WHERE c.subject_id=%s AND p.presented_at>=COALESCE(s.analytics_cleared_before,'-infinity'::timestamptz) AND a.submitted_at>=COALESCE(s.analytics_cleared_before,'-infinity'::timestamptz) AND a.submitted_at<%s ORDER BY a.submitted_at,a.id""",
             (subject_id, period.end),
         ).fetchall()
         self.questions = {
@@ -364,6 +367,29 @@ def insights_data(conn: Connection[DictRow], subject_id: str, p: Period) -> dict
 
 def scope(s: Snapshot, name: str, topic_id: str | None = None) -> str:
     return f"{name}:{s.subject_id}:{s.period.start.isoformat()}:{s.period.end.isoformat()}:{topic_id}"
+
+
+@router.delete("/analytics", status_code=204)
+def clear_analytics(
+    subject_id: str,
+    request: Request,
+    user: CurrentUser,
+    before: Annotated[AwareDatetime, BeforeValidator(iso_timestamp), Query()],
+) -> Response:
+    with database(request).connection() as conn:
+        subject_access(conn, subject_id, user, "teacher")
+        if before > now():
+            raise ApiError(422, "invalid_cutoff", "The cutoff cannot be in the future.")
+        # A monotonic cutoff keeps old evidence excluded, including late analysis
+        # and answers to tests presented before the cutoff. Chats remain usable.
+        conn.execute(
+            "UPDATE subjects SET analytics_cleared_before=GREATEST(analytics_cleared_before,%s) WHERE id=%s",
+            (before, subject_id),
+        )
+        # Deleting waits for any summary worker holding these rows, so its
+        # result cannot restore a cached summary based on cleared evidence.
+        conn.execute("DELETE FROM teaching_insights WHERE subject_id=%s", (subject_id,))
+    return Response(status_code=204)
 
 
 @router.get("/analytics/topics", response_model=Analytics[Topics])

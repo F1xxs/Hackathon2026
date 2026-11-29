@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS subjects (
     collection text NOT NULL UNIQUE
 );
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS analytics_cleared_before timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
 CREATE TABLE IF NOT EXISTS memberships (
     subject_id text REFERENCES subjects(id) ON DELETE CASCADE,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS chats (
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS connection_id text;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_events jsonb NOT NULL DEFAULT '[]'::jsonb;
 CREATE TABLE IF NOT EXISTS topics (
     id text PRIMARY KEY, subject_id text NOT NULL REFERENCES subjects(id), name text NOT NULL,

@@ -46,6 +46,7 @@ def test_dashboard_metrics_periods_and_background_analysis(client, monkeypatch):
     assert (
         client.get("/api/subjects/sub_math/dashboard", params=params).status_code == 403
     )
+    assert client.delete(f"/api/chats/{chat_id}").status_code == 204
     login_as(client, "teacher@example.edu", "teacher")
     response = client.get("/api/subjects/sub_math/dashboard", params=params)
     assert response.status_code == 200, response.text
@@ -286,3 +287,70 @@ def test_empty_dashboard_and_exclusive_period_boundary(client):
     ).json()["data"]
     assert insights["status"] == "insufficient_data"
     assert insights["generated_at"] is None
+
+
+def test_teacher_clears_old_statistics_without_removing_chats(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    from backend.api import analytics
+
+    monkeypatch.setattr(analytics, "now", lambda: datetime(2026, 11, 29, tzinfo=UTC))
+    user = login_as(client)
+    enroll(client, user)
+    cid = chat(client)
+    material_question(client)
+    db = client.app.state.knowledge.database
+    with db.connection() as conn:
+        for name, timestamp in (("old", "2026-11-01T12:00:00Z"), ("new", "2026-11-15T00:00:00Z")):
+            conn.execute(
+                "INSERT INTO chat_messages(id,chat_id,role,content,created_at,analytics_status,topic_id) VALUES (%s,%s,'user','Question',%s,'completed','topic_derivatives')",
+                (name, cid, timestamp),
+            )
+            conn.execute(
+                "INSERT INTO test_presentations(id,chat_id,question_id,question_version,request,presented_at) VALUES (%s,%s,'q1',1,'{}',%s)",
+                (name, cid, timestamp),
+            )
+        conn.execute(
+            """INSERT INTO test_attempts(id,test_id,user_id,question_id,question_version,client_attempt_id,
+            answer,attempt_number,submitted_at,grading_status,result,grading_method)
+            VALUES ('old','old',%s,'q1',1,'old','{}',1,'2026-11-02','completed','incorrect','answer_key'),
+                   ('late','old',%s,'q1',1,'late','{}',2,'2026-11-16','completed','correct','answer_key'),
+                   ('new','new',%s,'q1',1,'new','{}',3,'2026-11-16','completed','correct','answer_key')""",
+            (user, user, user),
+        )
+    url = "/api/subjects/sub_math/analytics"
+    cutoff = {"before": "2026-11-15T00:00:00Z"}
+    assert client.delete(url, params=cutoff).status_code == 403
+    login_as(client, "another-teacher@example.edu", "teacher")
+    assert client.delete(url, params=cutoff).status_code == 404
+    login_as(client, "teacher@example.edu", "teacher")
+    params = {"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"}
+    before = client.get("/api/subjects/sub_math/dashboard", params=params).json()["data"]
+    assert before["topics"]["total_student_prompts"] == 2
+    assert before["tests"]["summary"]["first_attempt"]["accuracy"] == 0
+    # A completed cached summary must disappear as soon as cleanup commits.
+    with db.connection() as conn:
+        conn.execute("UPDATE teaching_insights SET status='ready',data='{\"summary\":\"Stale summary\"}'")
+    csrf = client.headers.pop("X-CSRF-Token")
+    assert client.delete(url, params=cutoff).status_code == 403
+    client.headers["X-CSRF-Token"] = csrf
+    for value in ("2026-11-15", "2026-11-15T00:00:00", "2100-01-01T00:00:00Z"):
+        assert client.delete(url, params={"before": value}).status_code == 422
+    assert client.delete(url, params=cutoff).status_code == 204
+    # An earlier cutoff cannot restore previously cleared statistics.
+    assert client.delete(url, params={"before": params["from"]}).status_code == 204
+    after = client.get("/api/subjects/sub_math/dashboard", params=params).json()["data"]
+    assert after["topics"]["total_student_prompts"] == 1
+    assert after["tests"]["summary"]["first_attempt"]["accuracy"] == 1
+    assert after["activity"]["summary"]["student_prompt_count"] == 1
+    assert after["insights"]["status"] == "pending"
+    assert after["insights"]["summary"] is None
+    questions = client.get(url + "/tests/questions", params=params).json()["data"]["items"]
+    assert questions[0]["retry"]["students_retried"] == 0
+    assert client.delete(url, params={"before": "2026-11-29T00:00:00Z"}).status_code == 204
+    cleared = client.get("/api/subjects/sub_math/dashboard", params=params).json()["data"]
+    assert cleared["topics"]["total_student_prompts"] == 0
+    assert cleared["tests"]["summary"]["presented_count"] == 0
+    login_as(client)
+    assert len(client.get(f"/api/chats/{cid}/messages").json()["items"]) == 2
+    assert client.get(f"/api/chats/{cid}/tests/old").status_code == 200

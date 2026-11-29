@@ -127,7 +127,7 @@ class NewAttempt(Input):
 
 def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
     chat = conn.execute(
-        "SELECT * FROM chats WHERE id=%s AND user_id=%s", (chat_id, user["id"])
+        "SELECT * FROM chats WHERE id=%s AND user_id=%s AND deleted_at IS NULL", (chat_id, user["id"])
     ).fetchone()
     if not chat:
         raise ApiError(404, "not_found", "Chat not found.")
@@ -431,7 +431,7 @@ def list_chats(
     with database(request).connection() as conn:
         subject_access(conn, subject_id, user, user["role"])
         rows = conn.execute(
-            "SELECT id,subject_id,title,created_at,connection_id FROM chats WHERE subject_id=%s AND user_id=%s ORDER BY updated_at DESC,id",
+            "SELECT id,subject_id,title,created_at,connection_id FROM chats WHERE subject_id=%s AND user_id=%s AND deleted_at IS NULL ORDER BY updated_at DESC,id",
             (subject_id, user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "chats:" + subject_id + ":" + user["id"])
@@ -444,12 +444,8 @@ def delete_chat(chat_id: str, request: Request, user: CurrentUser) -> Response:
         owned_chat(conn, chat_id, user)
     with generation_lock(db, "chat:" + chat_id) as conn:
         owned_chat(conn, chat_id, user)
-        conn.execute(
-            "DELETE FROM test_attempts WHERE test_id IN (SELECT id FROM test_presentations WHERE chat_id=%s)",
-            (chat_id,),
-        )
-        conn.execute("DELETE FROM test_presentations WHERE chat_id=%s", (chat_id,))
-        conn.execute("DELETE FROM chats WHERE id=%s", (chat_id,))
+        # Keep evidence for teacher analytics and cross-chat first-attempt metrics.
+        conn.execute("UPDATE chats SET deleted_at=now() WHERE id=%s", (chat_id,))
         conn.commit()
     return Response(status_code=204)
 

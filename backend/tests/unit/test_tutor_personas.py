@@ -13,7 +13,7 @@ from backend.services.project_tutor import ProjectTutor
 
 @pytest.mark.parametrize(
     "persona,marker",
-    [("encouraging", "encouraging, motivating tutor"), ("sarcastic", "Ramsbottom")],
+    [("encouraging", "encouraging, motivating tutor"), ("sarcastic", "Ramsbottom"), ("yoda", "Yoda, the wise and cryptic tutor")],
 )
 def test_tutor_request_uses_configured_persona(persona, marker):
     llm = LLM(

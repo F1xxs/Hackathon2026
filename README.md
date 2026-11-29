@@ -26,7 +26,11 @@ Teachers can manage subjects/materials and open analytics from the sidebar.
 The subject editor can delete ready or failed sources using ×. Refresh reloads processing
 statuses; it does not retry a failed indexing job.
 Students and teachers can chat within their own subjects and delete their chats
-from the sidebar. Both deletions require confirmation in a styled dialog. Chat pins are currently
+from the sidebar. Deleted chats become inaccessible, while their questions and practice
+results remain stored for teacher analytics. Teachers can use **Manage saved statistics**
+in Analytics to exclude evidence before a chosen date, including later answers to tests
+presented before that date. This clears cached summaries and keeps student chats available;
+it does not erase the underlying records. Both actions require confirmation in a styled dialog. Chat pins are currently
 kept in workspace memory and reset on reload.
 Replies and grading feedback support Markdown. Tutor feedback on an answer stays
 inside its practice question panel instead of adding a chat message.

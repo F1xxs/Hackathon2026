@@ -4,7 +4,7 @@ import { keepFocusInDialog } from '../lib/dialog'
 import './DeleteConfirmation.css'
 
 export default function DeleteConfirmation({ kind, name, description, onConfirm, onCancel }: {
-  kind: 'chat' | 'source'
+  kind: 'chat' | 'source' | 'statistics'
   name: string
   description: string
   onConfirm: () => Promise<boolean>

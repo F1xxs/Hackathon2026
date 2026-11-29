@@ -1,3 +1,10 @@
+.stats-cleanup { margin-bottom: 24px; color: var(--color-text); }
+.stats-cleanup summary { cursor: pointer; }
+.stats-cleanup p { max-width: 75ch; }
+.stats-cleanup form { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; }
+.stats-cleanup label { display: grid; gap: 8px; }
+.stats-cleanup input { padding: 8px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; }
+
 /* Teacher analytics inside the Folio workspace. Colors come from the site
    theme tokens in index.css, so light and dark themes both apply. Every rule
    is scoped under .stats so it never affects the rest of the app. */
