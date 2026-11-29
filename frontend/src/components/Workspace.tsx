@@ -225,7 +225,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         </button>
         </div>
       </header>
-      {analytics ? isTeacher ? <section className="analytics-view" aria-label="Teacher analytics"><Suspense fallback={<p role="status">Loading analytics…</p>}><AnalyticsPage /></Suspense></section>
+      {analytics ? isTeacher ? <section className="analytics-view" aria-label="Teacher analytics"><Suspense fallback={<p role="status">Loading analytics…</p>}><AnalyticsPage csrfToken={csrfToken} /></Suspense></section>
         : <section className="subject-selection"><h1>Teacher access required</h1><p>Analytics is available to teachers.</p><a href="#/">Back to workspace</a></section>
         : !subject ? <SubjectCatalog subjects={subjects} user={user} csrfToken={csrfToken} error={error} onCreate={openSubjectEditor} onEdit={setEditor} onJoined={addSubject} /> : <>
         <div className={`chat-body${hasConversation ? ' has-conversation' : ''}`} ref={messageListRef}>
@@ -249,7 +249,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
       </>}
       {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onRequest={requestActivity} onClose={() => setActivity(null)} />}
     </main>
-    {chatToDelete && <DeleteConfirmation kind="chat" name={chatToDelete.title} description="This will permanently delete this conversation, including its messages and practice attempts." onConfirm={() => deleteChat(chatToDelete)} onCancel={() => setChatToDelete(null)} />}
+    {chatToDelete && <DeleteConfirmation kind="chat" name={chatToDelete.title} description="This will remove the conversation from your history. Its questions and practice results are retained for teacher statistics." onConfirm={() => deleteChat(chatToDelete)} onCancel={() => setChatToDelete(null)} />}
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
     {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onSaved={value => {
       setSubjects(current => [...current.filter(item => item.id !== value.id), value].sort((a, b) => a.title.localeCompare(b.title)))

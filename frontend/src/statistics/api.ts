@@ -3,6 +3,7 @@
 
 import { buildMockActivity, buildMockTests } from './mockData'
 import { getSubjectMock, mockSubjects } from './mockSubjects'
+import { apiRequest } from '../api/http'
 import type {
   AnalyticsResponse,
   Dashboard,
@@ -20,6 +21,12 @@ export const USE_MOCKS = import.meta.env.VITE_STATS_SOURCE === 'mock'
 /** Optional subject to open first when the URL does not name one. */
 export const DEFAULT_SUBJECT_ID: string | undefined = import.meta.env.VITE_STATS_SUBJECT_ID || undefined
 export const PAGE_SIZE = 20
+
+export async function clearStatistics(subjectId: string, before: string, csrfToken: string): Promise<void> {
+  await apiRequest(`/api/subjects/${encodeURIComponent(subjectId)}/analytics?${new URLSearchParams({ before })}`, {
+    method: 'DELETE', csrfToken,
+  })
+}
 
 export class StatsApiError extends Error {
   status: number

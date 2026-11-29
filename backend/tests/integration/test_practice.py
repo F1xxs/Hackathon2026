@@ -271,9 +271,10 @@ def test_grading_feedback_stays_with_attempt_without_new_chat_messages(
     response = client.post(f"{base}/tests/{tid}/attempts", json=body)
     assert response.status_code == 201, response.text
     assert response.json()["result"] == result
-    assert response.json()["feedback"] == feedback
+    grade_feedback = response.json()["feedback"]
+    assert grade_feedback == feedback
     assert (
-        client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == feedback
+        client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == grade_feedback
     )
     assert client.get(f"{base}/messages").json()["items"] == before
     assert calls == (["grade"] if free_text else [])

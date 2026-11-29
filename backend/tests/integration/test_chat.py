@@ -216,7 +216,7 @@ def test_chat_pagination_rejects_invalid_and_wrong_scope_cursors(client):
     assert client.get("/api/subjects", params={"cursor": "garbage"}).status_code == 422
 
 
-def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
+def test_delete_chat_requires_owner_csrf_and_preserves_teacher_statistics(
     client, monkeypatch
 ):
     from backend.core.helpers import generation_lock
@@ -243,6 +243,11 @@ def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
         },
     )
     assert attempt.status_code == 201, attempt.text
+    params = {"from": "2000-01-01T00:00:00Z", "to": "2100-01-01T00:00:00Z"}
+    login_as(client, "teacher@example.edu", "teacher")
+    before = client.get("/api/subjects/sub_math/dashboard", params=params).json()["data"]
+    assert before["tests"]["summary"]["answered_count"] == 1
+    login_as(client)
     url = f"/api/chats/{cid}"
     csrf = client.headers.pop("X-CSRF-Token")
     assert client.delete(url).status_code == 403
@@ -258,17 +263,11 @@ def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
     ] == [kept]
     assert client.get(f"{url}/messages").status_code == 404
     assert client.get(f"{url}/tests/{test_id}").status_code == 404
+    assert client.post(f"{url}/messages", json={"content": "Hello", "client_message_id": "new"}).status_code == 404
+    assert client.post(f"{url}/tests/{test_id}/attempts", json={
+        "client_attempt_id": "hidden", "answer": {"selected_option_id": "a"},
+    }).status_code == 404
     assert client.delete(url).status_code == 404
-    with client.app.state.knowledge.database.connection() as conn:
-        assert (
-            conn.execute(
-                "SELECT 1 FROM chat_messages WHERE chat_id=%s", (cid,)
-            ).fetchone()
-            is None
-        )
-        assert (
-            conn.execute(
-                "SELECT 1 FROM test_attempts WHERE test_id=%s", (test_id,)
-            ).fetchone()
-            is None
-        )
+    login_as(client, "teacher@example.edu", "teacher")
+    after = client.get("/api/subjects/sub_math/dashboard", params=params).json()["data"]
+    assert after == before

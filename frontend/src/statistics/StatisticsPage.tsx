@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import './statistics.css'
+import DeleteConfirmation from '../components/DeleteConfirmation'
 import {
   DEFAULT_SUBJECT_ID,
+  clearStatistics,
   fetchDashboard,
   fetchInsights,
   fetchSubjects,
@@ -42,12 +44,13 @@ type SubjectsState =
  * Teacher statistics. The teacher first picks one of the subjects they
  * manage; every metric below is scoped to that subject.
  */
-export function StatisticsPage() {
+export function StatisticsPage({ csrfToken }: { csrfToken: string }) {
   const [subjectsState, setSubjectsState] = useState<SubjectsState>({ status: 'loading' })
   const [subjectsAttempt, setSubjectsAttempt] = useState(0)
   const [chosenId, setChosenId] = useState<string | null>(subjectFromUrl)
   const [weeks, setWeeks] = useState<WeekCount>(5)
   const [tab, setTab] = useState<Tab>('overview')
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -149,11 +152,53 @@ export function StatisticsPage() {
 
         {subject && (
           // A new key per subject resets filters, lists, and loaded data.
-          <SubjectDashboard key={subject.id} subjectId={subject.id} weeks={weeks} tab={tab} />
+          <>
+            {!USE_MOCKS && <StatisticsCleanup key={subject.id} subject={subject} csrfToken={csrfToken} onCleared={() => setRevision(value => value + 1)} />}
+            <SubjectDashboard key={`${subject.id}:${revision}`} subjectId={subject.id} weeks={weeks} tab={tab} />
+          </>
         )}
       </div>
     </div>
   )
+}
+
+function StatisticsCleanup({ subject, csrfToken, onCleared }: {
+  subject: Subject; csrfToken: string; onCleared: () => void
+}) {
+  const [date, setDate] = useState('')
+  const [cutoff, setCutoff] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const [maxDate] = useState(() => {
+    const today = new Date()
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  })
+  return <>
+    <details className="stats-cleanup">
+      <summary>Manage saved statistics</summary>
+      <p>Exclude student questions and tests presented before a date from this subject’s statistics, including answers to those tests. Student chat history stays available.</p>
+      <form onSubmit={event => {
+        event.preventDefault()
+        setNotice('')
+        setCutoff(new Date(`${date}T00:00:00`).toISOString())
+      }}>
+        <label>Before date (your local time)<input type="date" required max={maxDate} value={date} onChange={event => setDate(event.target.value)} /></label>
+        <button type="submit" className="text-button" disabled={!date}>Clear old statistics</button>
+        <button type="button" className="text-button" onClick={() => {
+          setNotice('')
+          setCutoff(new Date().toISOString())
+        }}>Clear all collected statistics</button>
+      </form>
+      {notice && <p role="status">{notice}</p>}
+    </details>
+    {cutoff && <DeleteConfirmation kind="statistics" name={subject.name}
+      description={`Statistics before ${formatDateTime(cutoff)} will be excluded from all dashboard periods. Answers to tests presented before that time will also be excluded. Student chats are kept.`}
+      onCancel={() => setCutoff(null)} onConfirm={async () => {
+        await clearStatistics(subject.id, cutoff, csrfToken)
+        setNotice('Old statistics cleared.')
+        onCleared()
+        return true
+      }} />}
+  </>
 }
 
 function subjectFromUrl(): string | null {
