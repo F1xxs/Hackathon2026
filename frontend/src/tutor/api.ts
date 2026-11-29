@@ -89,6 +89,8 @@ export interface RequestTestOptions {
   clientRequestId: string
   topicId?: string | null
   sourcePreference?: SourcePreference
+  /** What the student wants practised, e.g. "questions about MQTT QoS". */
+  request?: string
 }
 
 /** Asks the tutor for a practice question in this chat's subject. */
@@ -104,6 +106,7 @@ export function requestTest(
       client_request_id: options.clientRequestId,
       topic_id: options.topicId ?? null,
       source_preference: options.sourcePreference ?? 'auto',
+      ...(options.request ? { request: options.request } : {}),
     },
     csrfToken,
     signal,

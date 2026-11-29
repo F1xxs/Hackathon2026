@@ -137,6 +137,14 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     requestAnimationFrame(() => composerRef.current?.focus())
   }
 
+  // "Create a test on MQTT" style requests: tests use the request directly; flashcards and summaries go to the tutor.
+  function requestActivity(text: string) {
+    if (!activity || !subject) return
+    if (activity.id === 'test') void createTest(subject, projectId, activeChat, draft, text)
+    else void send(subject, `${activity.request}: ${text}`, projectId, activeChat)
+    setActivity(null)
+  }
+
   const openSubjectEditor = () => { mobileSidebarRef.current?.close(); setEditor('new') }
   const closeSidebar = () => mobileSidebarRef.current?.close()
   const sidebarProps = { subjects, user, chats, activeId: activeChat?.id, activeSubjectId: subject?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), onCreate: openSubjectEditor, analytics, catalogLoading: loading }
@@ -173,18 +181,17 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
           </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => setActivity(item)} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
         </div>
         <footer className="composer-area">
-          {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat, draft)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
           {reconnectId && activeChat && <ReconnectProject name={projects.find(project => project.id === reconnectId)?.name ?? 'selected project'} pending={pending}
             onConfirm={() => { void reconnectProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}
             onNewChat={() => startProjectChat(reconnectId)} onCancel={() => setReconnectId('')} />}
 
           {(error || projectError) && <p className="preview-notice" role="alert">{error || projectError}</p>}
-          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">Thinking…</p>}
-          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
+          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">{creatingTest ? 'Creating test…' : 'Thinking…'}</p>}
+          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><div className="composer-top"><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-activities" role="group" aria-label="Study activities">{activities.map(item => <button type="button" key={item.id} className="icon-button composer-activity" aria-label={item.title} title={item.title} disabled={pending || messagesLoading} onClick={() => setActivity(item)}><Icon name={item.icon} /></button>)}</div></div><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
           <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
-      {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onClose={() => setActivity(null)} />}
+      {subject && activity && <MaterialPicker key={`${subject.id}-${activity.id}`} subject={subject} activity={activity} onChoose={chooseMaterial} onRequest={requestActivity} onClose={() => setActivity(null)} />}
     </main>
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
     {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onSaved={value => {

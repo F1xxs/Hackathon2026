@@ -255,3 +255,25 @@
 button:disabled { cursor: default; opacity: .6; }
 .assistant-content p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-content pre { overflow-x: auto; padding: 16px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); }
+/* Activity dialog: describe the content in your own words, or pick a material below. */
+.material-request { display: flex; flex-direction: column; gap: 8px; }
+.material-request label { font-size: 12px; font-weight: 600; }
+.material-request-row { display: flex; gap: 8px; }
+.material-request-row input { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-background); }
+.material-request-row input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.material-request-hint { color: var(--color-muted); font-size: 11px; }
+.material-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 12px; color: var(--color-muted); font-size: 11px; }
+.material-divider::before, .material-divider::after { content: ''; flex: 1; border-top: 1px solid var(--color-border); }
+@media (max-width: 440px) { .material-request-row { flex-direction: column; } }
+
+/* Study activities next to the send button: start a test, flashcards or summary in the open chat. */
+.composer-activities { display: flex; align-items: center; gap: 2px; }
+.composer-activity { width: 32px; height: 32px; color: var(--color-muted); }
+.composer-activity:hover:not(:disabled) { color: var(--color-accent); }
+.composer-activity:disabled { opacity: .45; cursor: default; }
+.composer-activity .icon { width: 18px !important; height: 18px !important; }
+@media (max-width: 760px) { .composer-activity { width: 36px; height: 36px; } }
+/* Activity icons sit at the top right, on the same line as the text. */
+.composer-top { display: flex; align-items: flex-start; gap: 8px; }
+.composer-top > textarea { flex: 1; min-width: 0; }
+.composer-top .composer-activities { margin-top: -4px; }
