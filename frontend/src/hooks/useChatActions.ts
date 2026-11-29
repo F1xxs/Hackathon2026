@@ -17,7 +17,7 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
   const [failure, setFailure] = useState<ChatFailure | null>(null)
   const busy = useRef(false)
   const retry = useRef<{ chatId: string; content: string; id: string } | null>(null)
-  const testRetry = useRef<{ chatId: string; id: string } | null>(null)
+  const testRetry = useRef<{ chatId: string; id: string; request?: string } | null>(null)
 
   async function ensureChat(subject: Subject, title: string, connectionId: string, activeChat?: Chat, draft = ''): Promise<Chat> {
     if (activeChat) return activeChat
@@ -69,7 +69,7 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     }
   }
 
-  async function createTest(subject: Subject, connectionId: string, activeChat?: Chat, draft = '') {
+  async function createTest(subject: Subject, connectionId: string, activeChat?: Chat, draft = '', request?: string) {
     if (busy.current) return
     busy.current = true
     setAction('test')
@@ -78,9 +78,10 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     try {
       const target = await ensureChat(subject, 'Practice test', connectionId, activeChat, draft)
       targetId = target.id
-      const id = testRetry.current?.chatId === target.id ? testRetry.current.id : crypto.randomUUID()
-      testRetry.current = { chatId: target.id, id }
-      await requestTest(target.id, { clientRequestId: id }, csrfToken)
+      // Retrying the same request reuses its ID; a new request needs a new one.
+      const id = testRetry.current?.chatId === target.id && testRetry.current.request === request ? testRetry.current.id : crypto.randomUUID()
+      testRetry.current = { chatId: target.id, id, request }
+      await requestTest(target.id, { clientRequestId: id, request }, csrfToken)
       const rows = await api.all<ApiMessage>(`/chats/${encodeURIComponent(target.id)}/messages`)
       setChats(current => current.map(chat => chat.id === target.id ? {
         ...chat, messages: rows.map(asMessage),
