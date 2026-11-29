@@ -22,7 +22,7 @@ class SubjectInput(Input):
 
 
 class JoinCode(BaseModel):
-    join_code: str | None
+    join_code: str
 
 
 def public_subject(row: dict, teacher: dict) -> dict:

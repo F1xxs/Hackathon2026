@@ -156,7 +156,7 @@ process while the database and embedding provider are available.
 | Teacher, Miroslav | `teacher@example.com` | `SEED_TEACHER_PASSWORD` |
 | Student, Alex | `student@example.com` | `SEED_STUDENT_PASSWORD` |
 
-The seeded course is **Internet of Things**. Its three English lecture notes cover
+The seeded course is **Internet of Things**, with join code `AAAAAA`. Its three English lecture notes cover
 device settings and connectivity, MQTT, and the embedded web interface. The seed
 command waits until all three materials are indexed and searchable, so the configured
 embedding provider must be available. Rerunning it updates the specified accounts,

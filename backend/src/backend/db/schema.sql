@@ -11,10 +11,26 @@ CREATE TABLE IF NOT EXISTS auth_limits (
 );
 CREATE TABLE IF NOT EXISTS subjects (
     id text PRIMARY KEY, name text NOT NULL, teacher_id text NOT NULL REFERENCES app_users(id),
-    collection text NOT NULL UNIQUE
+    collection text NOT NULL UNIQUE, join_code text NOT NULL
 );
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
 CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
+DO $$
+DECLARE subject_row record;
+BEGIN
+    FOR subject_row IN SELECT id FROM subjects WHERE join_code IS NULL LOOP
+        LOOP
+            BEGIN
+                UPDATE subjects SET join_code=upper(substr(md5(random()::text), 1, 6))
+                WHERE id=subject_row.id;
+                EXIT;
+            EXCEPTION WHEN unique_violation THEN
+                NULL;
+            END;
+        END LOOP;
+    END LOOP;
+END $$;
+ALTER TABLE subjects ALTER COLUMN join_code SET NOT NULL;
 CREATE TABLE IF NOT EXISTS memberships (
     subject_id text REFERENCES subjects(id) ON DELETE CASCADE,
     user_id text REFERENCES app_users(id) ON DELETE CASCADE, PRIMARY KEY(subject_id,user_id)
