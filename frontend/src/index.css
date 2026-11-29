@@ -5,12 +5,12 @@
 @font-face { font-family: 'Instrument Serif'; src: url('./assets/fonts/instrument-serif-regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 
 :root {
-  /* Light palette: edit these five values to change the light theme. */
-  --color-background: #fbf9fc;
-  --color-surface: #f2edf5;
-  --color-text: #2d2433;
-  --color-border: #d9cfdf;
-  --color-accent: #765584;
+  /* Warm off-white palette: edit these five values to change the light theme. */
+  --color-background: #fcfaf6;
+  --color-surface: #f3eee6;
+  --color-text: #302b25;
+  --color-border: #ddd5ca;
+  --color-accent: #75604c;
   --color-error: #a52c36;
 
   /* Supporting shades are derived from the five theme colors. */
@@ -32,12 +32,12 @@
 }
 
 :root[data-theme='dark'] {
-  /* Muted purple palette: near-black base with a soft lavender accent. */
-  --color-background: #19121f;
-  --color-surface: #261c2e;
-  --color-text: #eee7f2;
-  --color-border: #55445f;
-  --color-accent: #b99acb;
+  /* Near-black palette with a muted lavender accent. */
+  --color-background: #141316;
+  --color-surface: #1d1b20;
+  --color-text: #ece9ef;
+  --color-border: #403b45;
+  --color-accent: #b9a3c8;
   --color-error: #ffb0b8;
   --color-subject-card: color-mix(in srgb, var(--color-background) 80%, black);
   color-scheme: dark;

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="50 50 500 500">
   <style>
-    :root { color: #765584; }
+    :root { color: #75604c; }
     @media (prefers-color-scheme: dark) { :root { color: #b99acb; } }
   </style>
   <path fill="currentColor" fill-rule="evenodd" d="M150 50H450A100 100 0 0 1 550 150V450A100 100 0 0 1 450 550H150A100 100 0 0 1 50 450V150A100 100 0 0 1 150 50Z
