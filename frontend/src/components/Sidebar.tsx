@@ -6,10 +6,10 @@ import type { User } from '../api/types'
 
 const chatHref = (id: string) => `#/chat/${encodeURIComponent(id)}`
 
-export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading, onDelete, deletingChatId, pending }: {
+export default function Sidebar({ chats, activeId, activeSubjectId, search, onSearch, searchRef, onNavigate, onCollapse, onSettings, user, subjects, onCreate, analytics, catalogLoading, onDelete, deletingChatId, pending, mobile = false }: {
   chats: Chat[]; activeId?: string; activeSubjectId?: string; search: string; onSearch: (value: string) => void
   searchRef: RefObject<HTMLInputElement | null>; onNavigate: () => void; onCollapse: () => void; onSettings: () => void
-  user: User
+  user: User; mobile?: boolean
   onDelete: (chat: Chat) => void; deletingChatId: string | null; pending: boolean
   subjects: Subject[]; onCreate: () => void; analytics: boolean; catalogLoading: boolean
 }) {
@@ -27,7 +27,7 @@ export default function Sidebar({ chats, activeId, activeSubjectId, search, onSe
   return <>
     <div className="sidebar-brand">
       <a href="#/" className="wordmark" aria-label="Lecly home" onClick={onNavigate}><BrandMark /><span translate="no">Lecly</span></a>
-      <button className="icon-button collapse-button" aria-label="Hide sidebar" onClick={onCollapse}><Icon name="panel" /></button>
+      <button type="button" className={`icon-button collapse-button${mobile ? ' dialog-close' : ''}`} aria-label={mobile ? 'Close navigation' : 'Hide sidebar'} onClick={onCollapse}>{mobile ? <span aria-hidden="true">×</span> : <Icon name="panel" />}</button>
     </div>
     {user.role === 'teacher' && <a className={`new-chat analytics-link${analytics ? ' is-active' : ''}`} href="#/analytics" aria-current={analytics ? 'page' : undefined} onClick={onNavigate}><Icon name="layers" />Analytics</a>}
     <button type="button" className={`new-chat new-chat-link${!analytics && !activeId ? ' is-active' : ''}`} aria-current={!analytics && !activeId ? 'page' : undefined} disabled={catalogLoading || subjects.length === 0} onClick={() => { window.location.hash = '/'; onNavigate() }}><Icon name="plus" />New study chat</button>

@@ -54,7 +54,7 @@ export default function DeleteConfirmation({ kind, name, description, onConfirm,
     onCancel={event => { event.preventDefault(); event.stopPropagation(); cancel() }}
     onClose={event => event.stopPropagation()}>
     <div className="delete-confirmation-content">
-      <h2 id={`${id}-title`}>Delete {kind}?</h2>
+      <div className="delete-confirmation-header"><h2 id={`${id}-title`}>Delete {kind}?</h2><button type="button" className="icon-button dialog-close" aria-label="Close delete confirmation" disabled={pending} onClick={cancel}><span aria-hidden="true">×</span></button></div>
       <p id={`${id}-name`} className="delete-confirmation-name">{name}</p>
       <p id={`${id}-description`}>{description} This cannot be undone.</p>
       {error && <p className="delete-confirmation-error" role="alert">{error}</p>}
