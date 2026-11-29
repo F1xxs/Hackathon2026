@@ -14,15 +14,15 @@
 .markdown-content blockquote { padding-left: 16px; border-left: 3px solid var(--color-accent); color: var(--color-muted); }
 .markdown-content blockquote > * + * { margin-top: 10px; }
 .markdown-content code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; background: var(--color-surface); padding: 2px 5px; border: 1px solid var(--color-border); border-radius: 4px; white-space: break-spaces; }
-.markdown-content pre { max-width: 100%; overflow-x: auto; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; line-height: 1.6; tab-size: 2; overscroll-behavior-x: contain; }
+.markdown-content pre { max-width: 100%; overflow-x: auto; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; line-height: 1.6; tab-size: 2; overscroll-behavior-x: contain; }
 .markdown-content pre code { display: block; padding: 0; border: 0; background: none; border-radius: 0; font-size: 13px; white-space: pre; overflow-wrap: normal; }
-.markdown-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 8px; overscroll-behavior-x: contain; }
+.markdown-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 6px; overscroll-behavior-x: contain; }
 .markdown-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .markdown-table :is(th,td) { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--color-border); min-width: 120px; }
 .markdown-table th { font-weight: 600; background: var(--color-surface); }
 .markdown-table tr:last-child td { border-bottom: 0; }
 .markdown-content hr { border: 0; border-top: 1px solid var(--color-border); }
-.markdown-content img { max-width: 100%; height: auto; border-radius: 6px; }
+.markdown-content img { max-width: 100%; height: auto; border-radius: 4px; }
 .markdown-content .contains-task-list { padding-left: 0; list-style: none; }
 .markdown-content .task-list-item input { margin-right: 8px; accent-color: var(--color-accent); }
 
