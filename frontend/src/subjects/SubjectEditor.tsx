@@ -195,7 +195,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     <form className="subject-editor-form" onSubmit={save} onChange={() => { setNotice(''); setError('') }}>
       <header className="subject-editor-header">
         <div><h2 id="subject-editor-title">{subject ? 'Edit subject' : 'Create a subject'}</h2><p className="editor-description">Add source content to the subject’s knowledge base.</p></div>
-        <button className="text-button" type="button" disabled={pending} onClick={closeEditor}>Close</button>
+        <button className="icon-button dialog-close" type="button" aria-label="Close subject editor" disabled={pending || !!removingId} onClick={closeEditor}><span aria-hidden="true">×</span></button>
       </header>
       <div className="subject-editor-content">
         {error && <p className="editor-error editor-feedback" role="alert">{error}</p>}
