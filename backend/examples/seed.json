@@ -1,67 +1,67 @@
 {
-  "users": [
-    {
-      "id": "student_alex",
-      "email": "alex@university.example",
-      "display_name": "Alex",
-      "role": "student",
-      "password_env": "SEED_STUDENT_PASSWORD"
-    },
-    {
-      "id": "teacher_miroslav",
-      "email": "miroslav@university.example",
-      "display_name": "Miroslav",
-      "role": "teacher",
-      "password_env": "SEED_TEACHER_PASSWORD"
-    }
-  ],
-  "subjects": [
-    {
-      "id": "subject_iot",
-      "name": "Internet of Things",
-      "teacher_id": "teacher_miroslav",
-      "collection": "subject_iot"
-    }
-  ],
-  "memberships": [
-    {
-      "subject_id": "subject_iot",
-      "user_id": "student_alex"
-    }
-  ],
-  "materials": [
-    {
-      "subject_id": "subject_iot",
-      "title": "Lecture 4: User Settings and Internet Connectivity",
-      "path": "materials/04-user-settings-and-internet-connectivity.md"
-    },
-    {
-      "subject_id": "subject_iot",
-      "title": "Lecture 5: MQTT Communication",
-      "path": "materials/05-mqtt-communication.md"
-    },
-    {
-      "subject_id": "subject_iot",
-      "title": "Lecture 6: Embedded Web Interface",
-      "path": "materials/06-embedded-web-interface.md"
-    }
-  ],
-  "topics": [
-    {
-      "id": "topic_device_configuration",
-      "subject_id": "subject_iot",
-      "name": "Device configuration and connectivity"
-    },
-    {
-      "id": "topic_mqtt",
-      "subject_id": "subject_iot",
-      "name": "MQTT communication"
-    },
-    {
-      "id": "topic_embedded_web",
-      "subject_id": "subject_iot",
-      "name": "Embedded web interface"
-    }
-  ],
-  "questions": []
+    "users": [
+        {
+            "id": "student_alex",
+            "email": "student@example.com",
+            "display_name": "Alex",
+            "role": "student",
+            "password_env": "SEED_STUDENT_PASSWORD"
+        },
+        {
+            "id": "teacher_miroslav",
+            "email": "teacher@example.com",
+            "display_name": "Miroslav",
+            "role": "teacher",
+            "password_env": "SEED_TEACHER_PASSWORD"
+        }
+    ],
+    "subjects": [
+        {
+            "id": "subject_iot",
+            "name": "Internet of Things",
+            "teacher_id": "teacher_miroslav",
+            "collection": "subject_iot"
+        }
+    ],
+    "memberships": [
+        {
+            "subject_id": "subject_iot",
+            "user_id": "student_alex"
+        }
+    ],
+    "materials": [
+        {
+            "subject_id": "subject_iot",
+            "title": "Lecture 4: User Settings and Internet Connectivity",
+            "path": "materials/04-user-settings-and-internet-connectivity.md"
+        },
+        {
+            "subject_id": "subject_iot",
+            "title": "Lecture 5: MQTT Communication",
+            "path": "materials/05-mqtt-communication.md"
+        },
+        {
+            "subject_id": "subject_iot",
+            "title": "Lecture 6: Embedded Web Interface",
+            "path": "materials/06-embedded-web-interface.md"
+        }
+    ],
+    "topics": [
+        {
+            "id": "topic_device_configuration",
+            "subject_id": "subject_iot",
+            "name": "Device configuration and connectivity"
+        },
+        {
+            "id": "topic_mqtt",
+            "subject_id": "subject_iot",
+            "name": "MQTT communication"
+        },
+        {
+            "id": "topic_embedded_web",
+            "subject_id": "subject_iot",
+            "name": "Embedded web interface"
+        }
+    ],
+    "questions": []
 }

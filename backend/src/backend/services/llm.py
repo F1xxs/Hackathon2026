@@ -1,75 +1,114 @@
-"""Server-side JSON chat-completion adapter. No fake answers when unconfigured."""
-
-import logging
 import json
+import logging
+from typing import Literal, overload
 
-import httpx
+from pydantic import BaseModel, ValidationError
 
 from backend.core.config import Settings
 from backend.core.helpers import ApiError
-from backend.prompts import INSTRUCTIONS, LLMTask
-from backend.prompts.tutoring import tutor_instructions
+from backend.prompts import LLMTask, instructions_for
+from backend.schemas.llm import (
+    Classification,
+    ExtractedQuestions,
+    GeneratedQuestion,
+    Grade,
+    InsightText,
+    TutorReply,
+)
+from backend.services.llm_contracts import (
+    MAX_LLM_VALIDATION_REPAIRS,
+    TASK_CONTRACTS,
+)
+from backend.services.llm_transport import LLMTransport
+from backend.services.structured_output import StructuredOutput
 
 
 logger = logging.getLogger(__name__)
 
 
 class LLM:
-    def __init__(self, settings: Settings):
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        transport: LLMTransport | None = None,
+        structured_output: StructuredOutput | None = None,
+    ):
         self.settings = settings
-        self.client = httpx.Client(
-            timeout=settings.llm_timeout_seconds, follow_redirects=False
-        )
+        self.transport = transport or LLMTransport(settings)
+        self.structured_output = structured_output or StructuredOutput()
 
     def close(self) -> None:
-        self.client.close()
+        self.transport.close()
 
-    def complete(self, task: LLMTask, payload: dict) -> dict:
-        if (
-            not self.settings.llm_model
-            or not self.settings.llm_api_key.get_secret_value()
-        ):
-            raise ApiError(
-                502,
-                "llm_unavailable",
-                "Configure the LLM model and API key before using the tutor.",
+    @overload
+    def complete(self, task: Literal["tutor"], payload: dict) -> TutorReply: ...
+
+    @overload
+    def complete(self, task: Literal["question"], payload: dict) -> GeneratedQuestion: ...
+
+    @overload
+    def complete(self, task: Literal["grade"], payload: dict) -> Grade: ...
+
+    @overload
+    def complete(self, task: Literal["classify"], payload: dict) -> Classification: ...
+
+    @overload
+    def complete(self, task: Literal["insights"], payload: dict) -> InsightText: ...
+
+    @overload
+    def complete(
+        self, task: Literal["extract_questions"], payload: dict
+    ) -> ExtractedQuestions: ...
+
+    def complete(self, task: LLMTask, payload: dict) -> BaseModel:
+        contract = TASK_CONTRACTS[task]
+        messages = [
+            {
+                "role": "system",
+                "content": instructions_for(task, self.settings.tutor_persona),
+            },
+            {"role": "user", "content": json.dumps(payload, default=str)},
+        ]
+        response_format = self.structured_output.response_format(
+            contract.output_model
+        )
+        for attempt in range(MAX_LLM_VALIDATION_REPAIRS + 1):
+            content = self.transport.complete(
+                messages,
+                response_format=response_format,
+                max_tokens=contract.max_tokens,
             )
-        stage = "provider_request"
-        try:
-            response = self.client.post(
-                self.settings.llm_base_url.rstrip("/") + "/chat/completions",
-                headers={
-                    "Authorization": "Bearer "
-                    + self.settings.llm_api_key.get_secret_value()
-                },
-                json={
-                    "model": self.settings.llm_model,
-                    "messages": [
-                        {"role": "system", "content": tutor_instructions(self.settings.tutor_persona) if task == "tutor" else INSTRUCTIONS[task]},
-                        {"role": "user", "content": json.dumps(payload, default=str)},
-                    ],
-                    "response_format": {"type": "json_object"},
-                },
-            )
-            response.raise_for_status()
-            stage = "response_parsing"
-            result = json.loads(response.json()["choices"][0]["message"]["content"])
-            if not isinstance(result, dict):
-                raise TypeError("Object required")
-            return result
-        except httpx.TimeoutException:
-            logger.warning("Tutor provider timed out stage=%s", stage)
-            raise ApiError(
-                504, "llm_timeout", "The tutor timed out. Retry this request."
-            ) from None
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-            logger.warning(
-                "Tutor completion failed stage=%s exception=%s provider_status=%s",
-                stage, type(exc).__name__, status,
-            )
-            raise ApiError(
-                502,
-                "llm_unavailable",
-                "The tutor is temporarily unavailable. Retry this request.",
-            ) from None
+            try:
+                return self.structured_output.validate(
+                    content, contract.output_model
+                )
+            except ValidationError as error:
+                fields = [
+                    list(item["loc"])
+                    for item in error.errors(
+                        include_input=False, include_context=False
+                    )
+                ]
+                logger.warning(
+                    "LLM structured response invalid task=%s attempt=%s fields=%s",
+                    task,
+                    attempt + 1,
+                    fields,
+                )
+                if attempt >= MAX_LLM_VALIDATION_REPAIRS:
+                    raise ApiError(
+                        502,
+                        "llm_unavailable",
+                        "The tutor is temporarily unavailable. Retry this request.",
+                    ) from None
+                messages.extend(
+                    [
+                        {"role": "assistant", "content": content},
+                        {
+                            "role": "user",
+                            "content": self.structured_output.repair_prompt(error),
+                        },
+                    ]
+                )
+        raise AssertionError("Unreachable completion retry state")

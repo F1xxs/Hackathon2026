@@ -13,6 +13,7 @@ from cli.server import create_server
 from cli.terminal_hints import display_hint
 from cli.transport import websocket_transport
 from cli.watch_controller import ProjectWatchController
+from cli.watch_state import RevisionCounter
 from cli.watcher import ProjectWatcher
 
 
@@ -52,7 +53,7 @@ async def run(
     web_url: str | None = None,
     *,
     debounce_seconds: float = 3,
-    idle_seconds: float = 25,
+    idle_seconds: float = 5,
 ) -> None:
     url = websocket_url(backend)
     filesystem = ReadOnlyFilesystem(directory)
@@ -101,6 +102,7 @@ async def run(
                 send_event,
             ):
                 closed = asyncio.Event()
+                revisions = RevisionCounter()
 
                 def watch_project() -> ProjectWatcher:
                     return ProjectWatcher(
@@ -110,6 +112,7 @@ async def run(
                         session_id,
                         debounce_seconds,
                         idle_seconds,
+                        revisions=revisions,
                     )
 
                 watchdog = ProjectWatchController(
@@ -154,7 +157,7 @@ class RemoteClient:
         web_url: str,
         *,
         debounce_seconds: float = 3,
-        idle_seconds: float = 25,
+        idle_seconds: float = 5,
     ) -> None:
         self.backend = backend
         self.token = token

@@ -81,8 +81,8 @@ def main() -> None:
     connect.add_argument(
         "--idle-seconds",
         type=positive_seconds,
-        default=25,
-        help="Quiet period before review (default: 25)",
+        default=5,
+        help="Quiet period before review (default: 5)",
     )
     logout = commands.add_parser(
         "logout", help="Revoke this backend's saved CLI sign-in"

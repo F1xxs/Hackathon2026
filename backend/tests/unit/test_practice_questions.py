@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from backend.schemas.llm import TutorReply
-from backend.services.practice_questions import ExtractedQuestions, chat_questions
+from backend.schemas.llm import ExtractedQuestions, TutorReply
+from backend.services.practice_questions import chat_questions
 
 
 def question(index):
@@ -22,6 +22,7 @@ def test_all_generated_questions_are_saved(count, monkeypatch):
     reply = TutorReply.model_validate(
         {
             "content": "Try these exercises.",
+            "teacher_question_ids": [],
             "questions": [question(i) for i in range(count)],
         }
     )
@@ -61,6 +62,7 @@ def test_teacher_first_selection_does_not_truncate_large_requests(monkeypatch):
         {
             "content": "Here are fifteen exercises.",
             "questions": [question(i) for i in range(15)],
+            "teacher_question_ids": [],
         }
     )
 

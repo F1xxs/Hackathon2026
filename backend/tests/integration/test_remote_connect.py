@@ -136,10 +136,16 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         starts: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
         stops: asyncio.Queue[None] = asyncio.Queue()
+        revision_objects = []
 
-        def watcher(filesystem, send, project_id, session_id, *timings):
+        def watcher(
+            filesystem, send, project_id, session_id, *timings, revisions=None
+        ):
+            seen_revisions = revisions
+
             async def run_watcher():
                 starts.put_nowait((project_id, session_id))
+                revision_objects.append(seen_revisions)
                 try:
                     await asyncio.Event().wait()
                 finally:
@@ -166,6 +172,7 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(first_project, second_project)
             self.assertEqual(first_session, second_session)
+            self.assertIs(revision_objects[0], revision_objects[1])
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -423,7 +430,13 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
             else:
                 message = {
                     "role": "assistant",
-                    "content": json.dumps({"content": "ok", "question": None}),
+                    "content": json.dumps(
+                        {
+                            "content": "ok",
+                            "questions": [],
+                            "teacher_question_ids": [],
+                        }
+                    ),
                 }
             return httpx.Response(
                 200, json={"choices": [{"message": message, "finish_reason": "stop"}]}

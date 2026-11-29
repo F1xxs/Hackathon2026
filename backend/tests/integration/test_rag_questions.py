@@ -1,5 +1,11 @@
 from uuid import uuid4
 
+from backend.schemas.llm import (
+    ExtractedQuestion,
+    ExtractedQuestions,
+    GeneratedQuestion,
+    TutorReply,
+)
 from backend.services.llm import LLM
 from tests.helpers import chat, enroll, login_as
 
@@ -12,6 +18,24 @@ QUESTION = {
     "answer_key": None,
     "rubric": "The derivative is 2x.",
 }
+
+
+def extracted(*items):
+    return ExtractedQuestions(
+        questions=[ExtractedQuestion.model_validate(item) for item in items]
+    )
+
+
+def generated(item=None):
+    return GeneratedQuestion.model_validate(item or QUESTION)
+
+
+def tutor_reply(content, questions=(), teacher_question_ids=()):
+    return TutorReply(
+        content=content,
+        questions=[generated(item) for item in questions],
+        teacher_question_ids=list(teacher_question_ids),
+    )
 
 
 def setup_exercise(client):
@@ -38,7 +62,7 @@ def test_uploaded_question_is_retrieved_before_generation(client, monkeypatch):
         calls.append(task)
         if task == "extract_questions":
             assert payload["passages"][0]["chunk_id"] == chunk
-            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+            return extracted({**QUESTION, "source_chunk_id": chunk})
         raise AssertionError(f"Unexpected generation: {task}")
 
     monkeypatch.setattr(LLM, "complete", complete)
@@ -63,13 +87,13 @@ def test_chat_prefers_retrieved_question(client, monkeypatch):
     def complete(self, task, payload):
         calls.append(task)
         if task == "extract_questions":
-            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
+            return extracted({**QUESTION, "source_chunk_id": chunk})
         assert (
             payload["teacher_questions"][0]["question_text"]
             == QUESTION["question_text"]
         )
         assert "rubric" not in payload["teacher_questions"][0]
-        return {"content": "Try this exercise.", "questions": [QUESTION]}
+        return tutor_reply("Try this exercise.", questions=[QUESTION])
 
     monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(
@@ -95,16 +119,14 @@ def test_invented_source_question_cannot_be_marked_teacher_authored(
     def complete(self, task, payload):
         calls.append(task)
         if task == "extract_questions":
-            return {
-                "questions": [
-                    {
-                        **QUESTION,
-                        "question_text": "Invented question?",
-                        "source_chunk_id": chunk,
-                    }
-                ]
-            }
-        return QUESTION
+            return extracted(
+                {
+                    **QUESTION,
+                    "question_text": "Invented question?",
+                    "source_chunk_id": chunk,
+                }
+            )
+        return generated()
 
     monkeypatch.setattr(LLM, "complete", complete)
     url = f"/api/chats/{cid}/tests"
@@ -130,7 +152,7 @@ def test_ai_only_bypasses_extraction(client, monkeypatch):
 
     def complete(self, task, payload):
         calls.append(task)
-        return QUESTION
+        return generated()
 
     monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(
@@ -147,8 +169,8 @@ def test_retrieved_exercise_is_not_repeated_in_same_chat(client, monkeypatch):
 
     def complete(self, task, payload):
         if task == "extract_questions":
-            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
-        return QUESTION
+            return extracted({**QUESTION, "source_chunk_id": chunk})
+        return generated()
 
     monkeypatch.setattr(LLM, "complete", complete)
     url = f"/api/chats/{cid}/tests"
@@ -169,7 +191,7 @@ def test_other_subject_material_cannot_supply_questions(client, monkeypatch):
     def complete(self, task, payload):
         assert task == "question"
         assert payload["passages"] == []
-        return QUESTION
+        return generated()
 
     monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(f"/api/chats/{cid}/tests", json={"client_request_id": "one"})
@@ -186,7 +208,7 @@ def test_unknown_chunk_is_rejected_and_extraction_failure_is_retryable(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": "999999"}]},
+        lambda *args: extracted({**QUESTION, "source_chunk_id": "999999"}),
     )
     url = f"/api/chats/{cid}/tests"
     body = {"client_request_id": "retry", "source_preference": "course_material"}
@@ -200,7 +222,7 @@ def test_unknown_chunk_is_rejected_and_extraction_failure_is_retryable(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+        lambda *args: extracted({**QUESTION, "source_chunk_id": chunk}),
     )
     assert client.post(url, json=body).status_code == 201
 
@@ -210,11 +232,11 @@ def test_chat_selects_teacher_id_without_generating(client, monkeypatch):
 
     def complete(self, task, payload):
         if task == "extract_questions":
-            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
-        return {
-            "content": "Try this.",
-            "teacher_question_ids": [payload["teacher_questions"][0]["id"]],
-        }
+            return extracted({**QUESTION, "source_chunk_id": chunk})
+        return tutor_reply(
+            "Try this.",
+            teacher_question_ids=[payload["teacher_questions"][0]["id"]],
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(
@@ -235,11 +257,11 @@ def test_chat_persists_all_requested_questions_and_replay_does_not_duplicate(cli
     def complete(self, task, payload):
         calls.append(task)
         if task == "extract_questions":
-            return {"questions": [{**QUESTION, "source_chunk_id": chunk}]}
-        return {
-            "content": "Here are fifteen questions.",
-            "teacher_question_ids": [payload["teacher_questions"][0]["id"]],
-            "questions": [
+            return extracted({**QUESTION, "source_chunk_id": chunk})
+        return tutor_reply(
+            "Here are fifteen questions.",
+            teacher_question_ids=[payload["teacher_questions"][0]["id"]],
+            questions=[
                 {
                     **QUESTION,
                     "question_text": f"Differentiate x raised to {i}.",
@@ -247,7 +269,7 @@ def test_chat_persists_all_requested_questions_and_replay_does_not_duplicate(cli
                 }
                 for i in range(3, 17)
             ],
-        }
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     url = f"/api/chats/{cid}/messages"
@@ -292,12 +314,12 @@ def test_cached_question_does_not_prevent_extracting_more_exercises(
 
     def complete(self, task, payload):
         if task == "extract_questions":
-            return {"questions": [{**second, "source_chunk_id": chunk}]}
+            return extracted({**second, "source_chunk_id": chunk})
         assert len(payload["teacher_questions"]) == 2
-        return {
-            "content": "Try these two.",
-            "teacher_question_ids": [q["id"] for q in payload["teacher_questions"]],
-        }
+        return tutor_reply(
+            "Try these two.",
+            teacher_question_ids=[q["id"] for q in payload["teacher_questions"]],
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(
@@ -337,7 +359,7 @@ def test_cached_question_outside_retrieved_passage_is_not_selected(client, monke
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+        lambda *args: extracted({**QUESTION, "source_chunk_id": chunk}),
     )
     result = client.post(f"/api/chats/{cid}/tests", json={"client_request_id": "one"})
     assert result.status_code == 201, result.text
@@ -364,7 +386,7 @@ def test_extraction_does_not_repeat_preseeded_question_under_a_new_id(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"questions": [{**QUESTION, "source_chunk_id": chunk}]},
+        lambda *args: extracted({**QUESTION, "source_chunk_id": chunk}),
     )
     url = f"/api/chats/{cid}/tests"
     first = client.post(

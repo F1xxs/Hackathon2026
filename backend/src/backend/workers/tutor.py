@@ -5,15 +5,12 @@ from threading import Event, Thread
 from typing import Any
 
 from psycopg.types.json import Jsonb
-from pydantic import ValidationError
 
 from backend.api.analytics import Period, Snapshot
 from backend.api.conversations import grade_attempt
 from backend.core.helpers import ApiError, now, uid
 from backend.db.database import Database
 from backend.services.llm import LLM
-from backend.schemas.llm import Classification, InsightText
-
 logger = logging.getLogger(__name__)
 
 
@@ -58,15 +55,13 @@ class TutorWorker:
                 (row["subject_id"],),
             ).fetchall()
             try:
-                result = Classification.model_validate(
-                    self.llm.complete(
-                        "classify",
-                        {
-                            "prompt": row["content"],
-                            "existing_topics": topics,
-                            "existing_clusters": clusters,
-                        },
-                    )
+                result = self.llm.complete(
+                    "classify",
+                    {
+                        "prompt": row["content"],
+                        "existing_topics": topics,
+                        "existing_clusters": clusters,
+                    },
                 )
                 tid, cid = None, None
                 if result.topic_name and result.topic_name.strip():
@@ -103,7 +98,7 @@ class TutorWorker:
                     "UPDATE chat_messages SET analytics_status='completed',topic_id=%s,cluster_id=%s WHERE id=%s",
                     (tid, cid, row["id"]),
                 )
-            except (ApiError, ValidationError):
+            except ApiError:
                 conn.execute(
                     "UPDATE chat_messages SET analytics_status='failed' WHERE id=%s",
                     (row["id"],),
@@ -203,9 +198,7 @@ class TutorWorker:
             status = "insufficient_data"
             if evidence:
                 try:
-                    result = InsightText.model_validate(
-                        self.llm.complete("insights", {"topics": evidence})
-                    )
+                    result = self.llm.complete("insights", {"topics": evidence})
                     data["summary"] = result.summary
                     for key in (
                         "topics_needing_attention",
@@ -221,7 +214,7 @@ class TutorWorker:
                                 }
                             )
                     status = "ready"
-                except (ApiError, ValidationError, ValueError):
+                except (ApiError, ValueError):
                     status = "failed"
                     data.update(
                         summary=None,

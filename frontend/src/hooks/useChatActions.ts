@@ -9,7 +9,7 @@ import type { Chat, Message, Subject } from '../study-data'
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
 type ChatFailure = { scope: string; message: string }
-type ChatAction = 'message' | 'test' | 'reconnect' | 'pin' | null
+type ChatAction = 'message' | 'test' | 'project' | 'pin' | null
 
 export function useChatActions(scope: string, csrfToken: string, setChats: Dispatch<SetStateAction<Chat[]>>) {
   const [action, setAction] = useState<ChatAction>(null)
@@ -103,10 +103,10 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
     }
   }
 
-  async function reconnectProject(chat: Chat, connectionId: string): Promise<boolean> {
+  async function updateProject(chat: Chat, connectionId: string | null): Promise<boolean> {
     if (busy.current) return false
     busy.current = true
-    setAction('reconnect')
+    setAction('project')
     setFailure(null)
     try {
       const row = await api.request<ApiChat>(`/chats/${encodeURIComponent(chat.id)}/project`, {
@@ -115,7 +115,7 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
       setChats(current => current.map(item => item.id === chat.id ? { ...item, connectionId: row.connection_id } : item))
       return true
     } catch (cause) {
-      setFailure({ scope: chat.id, message: errorMessage(cause, 'Unable to reconnect this project.') })
+      setFailure({ scope: chat.id, message: errorMessage(cause, 'Unable to update this project.') })
       return false
     } finally {
       busy.current = false
@@ -142,7 +142,7 @@ export function useChatActions(scope: string, csrfToken: string, setChats: Dispa
   }
 
   return {
-    send, createTest, reconnectProject, toggleSaved, waitingChatId, pending: action !== null, creatingTest: action === 'test',
-    error: failure?.scope === scope ? failure.message : '',
+    send, createTest, updateProject, toggleSaved, waitingChatId, pending: action !== null, creatingTest: action === 'test',
+    updatingProject: action === 'project', error: failure?.scope === scope ? failure.message : '',
   }
 }

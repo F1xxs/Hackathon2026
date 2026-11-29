@@ -4,7 +4,7 @@ import hashlib
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from backend.core.helpers import ApiError, uid
 from backend.schemas.llm import GeneratedQuestion, TutorReply
@@ -44,14 +44,6 @@ def save_question(
     ).fetchone()
     assert row is not None
     return row
-
-
-class ExtractedQuestion(GeneratedQuestion):
-    source_chunk_id: str
-
-
-class ExtractedQuestions(BaseModel):
-    questions: list[ExtractedQuestion]
 
 
 def normalized(text: str) -> str:
@@ -115,25 +107,16 @@ def teacher_questions(
             "SELECT id,name FROM topics WHERE subject_id=%s ORDER BY name",
             (chat["subject_id"],),
         ).fetchall()
-    try:
-        extracted = ExtractedQuestions.model_validate(
-            llm.complete(
-                "extract_questions",
-                {
-                    "subject_name": payload["subject_name"],
-                    "conversation": payload["conversation"],
-                    "topics": payload["topics"],
-                    "requested_topic_id": topic_id,
-                    "passages": list(passages.values()),
-                },
-            )
-        )
-    except ValidationError:
-        raise ApiError(
-            502,
-            "llm_unavailable",
-            "The tutor returned invalid material questions. Retry this request.",
-        ) from None
+    extracted = llm.complete(
+        "extract_questions",
+        {
+            "subject_name": payload["subject_name"],
+            "conversation": payload["conversation"],
+            "topics": payload["topics"],
+            "requested_topic_id": topic_id,
+            "passages": list(passages.values()),
+        },
+    )
     topic_ids = {t["id"] for t in payload["topics"]}
     seen_text = {normalized(q["public"]["question_text"]) for q in valid}
     seen_text.update(

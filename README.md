@@ -32,8 +32,9 @@ with a typing indicator and a short reply entrance animation; reduced motion is
 respected. Subject links open a subject, and separate controls fold its chat list.
 The sidebar keeps its slim scrollbar and the conversation keeps its own scrolling.
 
-Selecting a different project starts a new conversation. Older disconnected chats
-can be explicitly reconnected through the project selector, preserving messages.
+Selecting a different connected project starts a new conversation. An existing chat
+can attach a project or remove its project through the selector, and older disconnected
+chats can be explicitly reconnected while preserving messages.
 
 Backend responsibilities follow the directory names: `api/` for HTTP handling,
 `schemas/` for data contracts, `services/` for behavior, and `workers/` for jobs.
@@ -136,8 +137,8 @@ process while the database and embedding provider are available.
 
 | Demo role | Email | Password source |
 | --- | --- | --- |
-| Teacher, Miroslav | `miroslav@university.example` | `SEED_TEACHER_PASSWORD` |
-| Student, Alex | `alex@university.example` | `SEED_STUDENT_PASSWORD` |
+| Teacher, Miroslav | `teacher@example.com` | `SEED_TEACHER_PASSWORD` |
+| Student, Alex | `student@example.com` | `SEED_STUDENT_PASSWORD` |
 
 The seeded course is **Internet of Things**. Its three English lecture notes cover
 device settings and connectivity, MQTT, and the embedded web interface. The seed
@@ -185,8 +186,8 @@ make -C backend connect DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SE
 ```
 
 Watching is off for each new project until that toggle is enabled. The CLI then
-snapshots supported code files, groups saves with a 3-second trailing debounce, and
-submits meaningful changes after 25 seconds of inactivity. `--debounce-seconds` and
+snapshots supported code files and submits meaningful changes after 5 seconds of
+inactivity. `--debounce-seconds` and
 `--idle-seconds` adjust those timings. This is an idle heuristic, not function
 completion detection; unsaved IDE edits are not visible. Tree-sitter function
 tracking is deferred.

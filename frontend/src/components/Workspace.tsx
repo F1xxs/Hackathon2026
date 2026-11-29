@@ -41,7 +41,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const settingsRef = useRef<HTMLDialogElement>(null)
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/')
   const routeChatId = route.startsWith('/chat/') ? route.split('/')[2] : undefined
-  const { reloadMessages, toggleSaved, subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, waitingChatId, creatingTest, error, projectError, send, createTest, reconnectProject } = useWorkspace(routeChatId, user.role, csrfToken, route)
+  const { reloadMessages, toggleSaved, subjects, setSubjects, chats, setChats, projects, loading, messagesLoading, pending, waitingChatId, creatingTest, updatingProject, error, projectError, send, createTest, updateProject } = useWorkspace(routeChatId, user.role, csrfToken, route)
   const [selectedProject, setSelectedProject] = useState('')
   const [editor, setEditor] = useState<Subject | 'new' | null>(null)
   const [activity, setActivity] = useState<Activity | null>(null)
@@ -64,6 +64,10 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const hasConversation = messages.length > 0
   const analytics = route === '/analytics'
   const isTeacher = user.role === 'teacher'
+
+  useEffect(() => {
+    console.info('[watchdog hints] workspace project=%s route=%s', projectId || '<none>', route)
+  }, [projectId, route])
 
   useLayoutEffect(() => {
     return () => hintPromotion.invalidate()
@@ -142,8 +146,16 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   }
 
   function changeProject(id: string) {
-    if (activeChat && disconnected && id && id !== projectId) {
+    if (!activeChat) {
+      startProjectChat(id)
+      return
+    }
+    if (disconnected && id) {
       setReconnectId(id)
+      return
+    }
+    if (!projectId || !id) {
+      void updateProject(activeChat, id || null)
       return
     }
     startProjectChat(id)
@@ -214,11 +226,11 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
           {activeChat && <button type="button" className="text-button" disabled={pending} onClick={() => void createTest(subject, projectId, activeChat, draft)}>{creatingTest ? 'Creating test…' : 'Create a practice test'}</button>}
           {projectId && <ProjectHints projectId={projectId} csrfToken={csrfToken} canAsk={!pending} onAddToChat={addHintToChat} />}
           {reconnectId && activeChat && <ReconnectProject name={projects.find(project => project.id === reconnectId)?.name ?? 'selected project'} pending={pending}
-            onConfirm={() => { void reconnectProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}
+            onConfirm={() => { void updateProject(activeChat, reconnectId).then(success => { if (success) setReconnectId('') }) }}
             onNewChat={() => startProjectChat(reconnectId)} onCancel={() => setReconnectId('')} />}
 
           {(error || projectError) && <p className="preview-notice" role="alert">{error || projectError}</p>}
-          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">{creatingTest ? 'Creating test…' : 'Thinking…'}</p>}
+          {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">{creatingTest ? 'Creating test…' : updatingProject ? 'Updating project…' : 'Thinking…'}</p>}
           <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><div className="composer-top"><textarea ref={composerRef} id="message" name="message" rows={1} readOnly={pending || messagesLoading} aria-busy={pending || messagesLoading} autoComplete="off" placeholder={pending ? 'Waiting for a reply…' : messagesLoading ? 'Loading conversation…' : hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (pending || messagesLoading) return; if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-activities" role="group" aria-label="Study activities">{activities.map(item => <button type="button" key={item.id} className="icon-button composer-activity" aria-label={item.title} title={item.title} disabled={pending || messagesLoading} onClick={() => setActivity(item)}><Icon name={item.icon} /></button>)}</div></div><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
           <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>

@@ -32,7 +32,8 @@ Generate keys with `uv run python -c "import secrets; print(secrets.token_urlsaf
 | `WORKER_ENABLED` | `true` | Starts indexing and tutor background workers. |
 
 Changing the embedding endpoint, model, dimensions, chunk size, or overlap requires a
-new compatible index and re-ingestion.
+new compatible index and re-ingestion. Set the endpoint to the provider that serves the
+selected model; the sample environment leaves provider endpoints blank.
 
 ## Retrieval and LLM
 

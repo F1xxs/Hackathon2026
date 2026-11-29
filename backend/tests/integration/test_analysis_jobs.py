@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
+from backend.schemas.llm import Classification, InsightItem, InsightText
 from backend.services.llm import LLM
 from tests.helpers import chat, enroll, login_as
 
@@ -38,10 +39,10 @@ def test_analysis_failures_are_visible_and_pending_jobs_recover(client, monkeypa
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {
-            "topic_name": "Derivatives",
-            "representative_question": "How does differentiation work?",
-        },
+        lambda *args: Classification(
+            topic_name="Derivatives",
+            representative_question="How does differentiation work?",
+        ),
     )
     restarted = TutorWorker(client.app.state.knowledge.database, client.app.state.llm)
     restarted.classify_one()
@@ -81,12 +82,13 @@ def test_failed_insights_leave_dashboard_usable(client, monkeypatch) -> None:
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {
-            "summary": "Unsupported",
-            "topics_needing_attention": [
-                {"topic_id": "unknown", "observation": "Invalid"}
+        lambda *args: InsightText(
+            summary="Unsupported",
+            topics_needing_attention=[
+                InsightItem(topic_id="unknown", observation="Invalid")
             ],
-        },
+            topics_with_stronger_understanding=[],
+        ),
     )
     client.app.state.tutor_worker.summarize_one()
     data = client.get(url, params=params).json()["data"]

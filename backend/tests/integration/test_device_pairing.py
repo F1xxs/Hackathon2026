@@ -52,25 +52,47 @@ def test_expired_device_token_is_rejected(client):
     assert client.get('/api/remote-connect/device/me', headers={'Authorization': 'Bearer ' + result['token']}).status_code == 401
 
 
-def test_old_chat_can_be_reconnected_only_to_an_owned_project(client):
+def test_chat_project_can_be_attached_reconnected_and_detached_only_to_owned_projects(
+    client,
+):
     from tests.helpers import chat, enroll
+
     user_id = login_as(client)
     enroll(client, user_id)
     chat_id = chat(client)
     with client.app.state.knowledge.database.connection() as conn:
-        conn.execute("INSERT INTO remote_projects(id,user_id,name) VALUES ('remembered',%s,'Demo')", (user_id,))
-        conn.execute("INSERT INTO remote_projects(id,user_id,name) VALUES ('foreign','teacher_1','Other project')")
-        conn.execute("UPDATE chats SET connection_id='legacy-session' WHERE id=%s", (chat_id,))
-    endpoint = f'/api/chats/{chat_id}/project'
-    assert client.patch(endpoint, json={'connection_id': 'foreign'}).status_code == 404
-    assert client.patch(endpoint, json={'connection_id': 'missing'}).status_code == 404
-    response = client.patch(endpoint, json={'connection_id': 'remembered'})
+        conn.execute(
+            "INSERT INTO remote_projects(id,user_id,name) VALUES ('remembered',%s,'Demo')",
+            (user_id,),
+        )
+        conn.execute(
+            "INSERT INTO remote_projects(id,user_id,name) VALUES ('foreign','teacher_1','Other project')"
+        )
+    endpoint = f"/api/chats/{chat_id}/project"
+    assert client.patch(endpoint, json={"connection_id": "foreign"}).status_code == 404
+    assert client.patch(endpoint, json={"connection_id": "missing"}).status_code == 404
+    response = client.patch(endpoint, json={"connection_id": "remembered"})
     assert response.status_code == 200
-    assert response.json()['id'] == chat_id
-    assert response.json()['connection_id'] == 'remembered'
-    chats = client.get('/api/subjects/sub_math/chats').json()['items']
-    assert chats[0]['id'] == chat_id
-    assert chats[0]['connection_id'] == 'remembered'
-    project = client.get('/api/remote-connect/projects').json()[0]
-    assert project['id'] == 'remembered'
-    assert not project['connected']
+    assert response.json()["id"] == chat_id
+    assert response.json()["connection_id"] == "remembered"
+    chats = client.get("/api/subjects/sub_math/chats").json()["items"]
+    assert chats[0]["id"] == chat_id
+    assert chats[0]["connection_id"] == "remembered"
+    project = client.get("/api/remote-connect/projects").json()[0]
+    assert project["id"] == "remembered"
+    assert not project["connected"]
+    detached = client.patch(endpoint, json={"connection_id": None})
+    assert detached.status_code == 200
+    assert detached.json()["connection_id"] is None
+    with client.app.state.knowledge.database.connection() as conn:
+        row = conn.execute(
+            "SELECT connection_id, project_events FROM chats WHERE id=%s", (chat_id,)
+        ).fetchone()
+        assert row["connection_id"] is None
+        assert row["project_events"] == []
+        conn.execute(
+            "UPDATE chats SET connection_id='legacy-session' WHERE id=%s", (chat_id,)
+        )
+    reconnected = client.patch(endpoint, json={"connection_id": "remembered"})
+    assert reconnected.status_code == 200
+    assert reconnected.json()["connection_id"] == "remembered"

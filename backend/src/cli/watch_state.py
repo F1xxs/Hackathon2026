@@ -45,6 +45,15 @@ class Snapshot:
 
 
 @dataclass
+class RevisionCounter:
+    current: int = 0
+
+    def next(self) -> int:
+        self.current += 1
+        return self.current
+
+
+@dataclass
 class PendingChange:
     before: str
     after: str
@@ -64,7 +73,8 @@ class WatchState:
         project_id: str,
         session_id: str,
         debounce_seconds: float = 3,
-        idle_seconds: float = 25,
+        idle_seconds: float = 5,
+        revisions: RevisionCounter | None = None,
     ) -> None:
         self.project_id = project_id
         self.session_id = session_id
@@ -72,7 +82,7 @@ class WatchState:
         self.idle_seconds = idle_seconds
         self.snapshots: dict[str, Snapshot] = {}
         self.pending: dict[str, PendingChange] = {}
-        self.revision = 0
+        self.revisions = revisions or RevisionCounter()
         self.snapshot_bytes = 0
 
     def baseline(self, path: str, content: str) -> bool:
@@ -93,7 +103,7 @@ class WatchState:
         self.pending.pop(path, None)
 
     def invalidate(self, path: str) -> dict:
-        self.revision += 1
+        revision = self.revisions.next()
         event = {
             "type": "code_changed",
             "version": 1,
@@ -101,7 +111,7 @@ class WatchState:
             "session_id": self.session_id,
             "project_id": self.project_id,
             "path": path,
-            "revision": self.revision,
+            "revision": revision,
             # An unavailable file must never match a previously reviewed digest.
             "content_hash": content_hash(f"unavailable:{uuid4()}"),
             "deleted": False,
@@ -133,7 +143,7 @@ class WatchState:
             self.snapshots.pop(path, None)
         else:
             self.snapshots[path] = Snapshot(after, after_digest, len(after.encode()))
-        self.revision += 1
+        revision = self.revisions.next()
         line_range = changed_range(original, after)
         if not meaningful_change(original, after):
             self.pending.pop(path, None)
@@ -141,7 +151,7 @@ class WatchState:
             self.pending[path] = PendingChange(
                 before=original,
                 after=after,
-                revision=self.revision,
+                revision=revision,
                 changed_at=now,
                 deleted=deleted,
                 range=line_range,
@@ -153,7 +163,7 @@ class WatchState:
             "session_id": self.session_id,
             "project_id": self.project_id,
             "path": path,
-            "revision": self.revision,
+            "revision": revision,
             "content_hash": after_digest,
             "deleted": deleted,
             "range": line_range,

@@ -92,6 +92,12 @@ def create_watchdog_router(
                     hints = await run_in_threadpool(
                         store.active_hints, project_id, user["id"]
                     )
+                    logger.info(
+                        "Hint stream subscribed project=%s user=%s initial_hints=%d",
+                        project_id,
+                        user["id"],
+                        len(hints),
+                    )
                     snapshot = {
                         "items": [tutor_hint_event(project_id, hint) for hint in hints]
                     }
@@ -107,9 +113,29 @@ def create_watchdog_router(
                         except TimeoutError:
                             yield ": keepalive\n\n"
                             continue
+                        logger.info(
+                            "Hint stream event project=%s user=%s type=%s event_id=%s",
+                            project_id,
+                            user["id"],
+                            event.get("type"),
+                            event.get("event_id"),
+                        )
                         yield sse(str(event.get("type", "message")), event)
             except asyncio.CancelledError:
                 return
+            except (BrokenResourceError, ClosedResourceError):
+                logger.debug(
+                    "Hint stream disconnected project=%s user=%s",
+                    project_id,
+                    user["id"],
+                )
+            except Exception:
+                logger.exception(
+                    "Hint stream failed project=%s user=%s",
+                    project_id,
+                    user["id"],
+                )
+                raise
 
         return StreamingResponse(
             events(),

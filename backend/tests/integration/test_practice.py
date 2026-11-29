@@ -1,5 +1,10 @@
+from backend.schemas.llm import GeneratedQuestion, Grade, TutorReply
 from backend.services.llm import LLM
 from tests.helpers import chat, enroll, login_as, material_question
+
+
+def tutor_reply(content: str = "What made this approach work?") -> TutorReply:
+    return TutorReply(content=content, questions=[], teacher_question_ids=[])
 
 
 def test_material_questions_free_text_failed_grading_and_cross_chat_attempts(
@@ -45,11 +50,13 @@ def test_material_questions_free_text_failed_grading_and_cross_chat_attempts(
     assert (
         client.get(f"{url}/{tid}").json()["attempts"][0]["grading_status"] == "failed"
     )
-    monkeypatch.setattr(
-        LLM,
-        "complete",
-        lambda *args: {"result": "correct", "feedback": "Good reasoning."},
-    )
+    def complete(self, task, payload):
+        if task == "grade":
+            return Grade(result="correct", feedback="Good reasoning.")
+        assert task == "tutor"
+        return tutor_reply()
+
+    monkeypatch.setattr(LLM, "complete", complete)
     cid2 = chat(client)
     tid2 = client.post(f"/api/chats/{cid2}/tests", json=body).json()["test_id"]
     second = client.post(f"/api/chats/{cid2}/tests/{tid2}/attempts", json=answer)
@@ -101,7 +108,9 @@ def test_invalid_generated_topic_rolls_back_and_can_retry(client, monkeypatch) -
         "answer_key": None,
         "rubric": "Describe the rule.",
     }
-    monkeypatch.setattr(LLM, "complete", lambda *args: question)
+    monkeypatch.setattr(
+        LLM, "complete", lambda *args: GeneratedQuestion.model_validate(question)
+    )
     url = f"/api/chats/{cid}/tests"
     body = {"client_request_id": "retry-question", "source_preference": "ai_generated"}
     assert client.post(url, json=body).status_code == 502
@@ -123,7 +132,13 @@ def test_generated_practice_question_can_be_answered_and_retried(client, monkeyp
         "rubric": "Apply the power rule.",
         "topic_id": "topic_derivatives",
     }
-    monkeypatch.setattr(LLM, "complete", lambda *args: question)
+    def complete(self, task, payload):
+        if task == "question":
+            return GeneratedQuestion.model_validate(question)
+        assert task == "tutor"
+        return tutor_reply("What does the option you chose represent?")
+
+    monkeypatch.setattr(LLM, "complete", complete)
     test = client.post(
         f"/api/chats/{chat_id}/tests",
         json={
@@ -163,14 +178,19 @@ def test_practice_question_follows_free_text_request(client, monkeypatch):
     def complete(self, task, payload):
         assert task == "question"
         payloads.append(payload)
-        return {
-            "question_text": "Which MQTT QoS level guarantees exactly-once delivery?",
-            "answer_type": "single_choice",
-            "options": [{"id": "a", "text": "QoS 0"}, {"id": "b", "text": "QoS 2"}],
-            "answer_key": "b",
-            "rubric": "QoS 2 is exactly once.",
-            "topic_id": "topic_derivatives",
-        }
+        return GeneratedQuestion.model_validate(
+            {
+                "question_text": "Which MQTT QoS level guarantees exactly-once delivery?",
+                "answer_type": "single_choice",
+                "options": [
+                    {"id": "a", "text": "QoS 0"},
+                    {"id": "b", "text": "QoS 2"},
+                ],
+                "answer_key": "b",
+                "rubric": "QoS 2 is exactly once.",
+                "topic_id": "topic_derivatives",
+            }
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     url = f"/api/chats/{chat_id}/tests"

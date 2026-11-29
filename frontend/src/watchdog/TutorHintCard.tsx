@@ -21,7 +21,7 @@ export default function TutorHintCard({ hint, dismissing, promoting, canAsk, onA
       <span>{location(hint)}</span>
     </div>
     <p>{hint.message}</p>
-    <p className="tutor-hint-next"><strong>Suggested next step:</strong> Add this hint to the composer to ask for an explanation and a fix. Nothing is sent automatically.</p>
+    <p className="tutor-hint-next"><strong>Suggested next step:</strong> Add this hint to the composer and ask the tutor to help you investigate it. Nothing is sent automatically.</p>
     <div className="tutor-hint-actions">
       <button type="button" disabled={!canAsk || promoting} onClick={onAsk}>{promoting ? 'Adding…' : 'Add to chat'}</button>
       <button type="button" disabled={dismissing} onClick={onDismiss}>{dismissing ? 'Dismissing…' : 'Dismiss'}</button>
