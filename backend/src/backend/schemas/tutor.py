@@ -91,7 +91,6 @@ class Message(BaseModel):
     content: str
     created_at: datetime
     test: PublicQuestion | None
-    references_test_id: str | None
 
 
 class TutorResponse(BaseModel):

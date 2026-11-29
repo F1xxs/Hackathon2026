@@ -64,8 +64,6 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const messages = activeChat?.messages ?? []
   const draft = activeChat?.draft ?? (subject ? subjectDrafts[subject.id] ?? '' : '')
   const hasConversation = messages.length > 0
-  // Lets a reaction/explanation message show which practice question it's about.
-  const questionByTestId = new Map(messages.filter(message => message.test).map(message => [message.test!.test_id, message.test!]))
   const replyPending = !!waitingChatId && waitingChatId === activeChat?.id
   const analytics = route === '/analytics'
   const isTeacher = user.role === 'teacher'
@@ -235,7 +233,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
           {hasConversation ? <section className="conversation-content" aria-labelledby="conversation-title">
             <div className="conversation-title"><p><Icon name={subject.icon} /><span>{subject.title}</span></p><h1 id="conversation-title">{activeChat?.title}</h1></div>
             <div className="date-separator"><span>{dateFormat.format(messages[0].time)}</span></div>
-            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.localKey ?? message.id} entering={!!message.entering} message={message} referencedQuestion={message.referencesTestId ? questionByTestId.get(message.referencesTestId) : undefined} chatId={activeChat!.id} csrfToken={csrfToken} onAttempt={() => reloadMessages(activeChat!.id)} /> : <article className={`user-message${message.entering ? ' message-enter' : ''}`} key={message.localKey ?? message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}{replyPending && <TypingIndicator label={loadingLabel} />}</div>
+            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.localKey ?? message.id} entering={!!message.entering} message={message} chatId={activeChat!.id} csrfToken={csrfToken} onAttempt={() => reloadMessages(activeChat!.id)} /> : <article className={`user-message${message.entering ? ' message-enter' : ''}`} key={message.localKey ?? message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}{replyPending && <TypingIndicator label={loadingLabel} />}</div>
           </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => setActivity(item)} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
         </div>
         <footer className="composer-area">

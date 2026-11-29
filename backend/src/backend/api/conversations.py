@@ -137,8 +137,7 @@ def owned_chat(conn: Connection[DictRow], chat_id: str, user: dict) -> dict:
 
 def public_message(row: dict) -> dict:
     return {
-        key: row[key]
-        for key in ("id", "role", "content", "created_at", "test", "references_test_id")
+        key: row[key] for key in ("id", "role", "content", "created_at", "test")
     }
 
 
@@ -331,49 +330,6 @@ def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict
         return failed
 
 
-def answer_description(question: dict, answer: dict) -> str:
-    if question["public"]["answer_type"] == "single_choice":
-        selected_id = answer.get("selected_option_id")
-        option = next(
-            (o for o in question["public"]["options"] if o["id"] == selected_id),
-            None,
-        )
-        return option["text"] if option else str(selected_id)
-    return answer.get("text", "")
-
-
-def react_to_attempt(
-    conn: Connection[DictRow],
-    chat: dict,
-    llm: LLM,
-    knowledge: KnowledgeService,
-    question: dict,
-    attempt: dict,
-) -> dict | None:
-    """Lets the tutor (in its configured persona) respond in the chat to the
-    student's own answer and whether it was correct — not just the bare
-    grading record. Best-effort: returns None on failure rather than raising,
-    since the caller's own action (grading, or an explicit explain request)
-    already succeeded and shouldn't fail because of this."""
-    try:
-        payload = context(conn, chat, knowledge)
-        payload["answer_check"] = {
-            "question_text": question["public"]["question_text"],
-            "student_answer": answer_description(question, attempt["answer"]),
-            "result": attempt["result"],
-            "feedback": attempt["feedback"],
-        }
-        reply = llm.complete("tutor", payload)
-        row = conn.execute(
-            "INSERT INTO chat_messages(id,chat_id,role,content,references_test_id,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed') RETURNING *",
-            (uid("msg"), chat["id"], reply.content, attempt["test_id"]),
-        ).fetchone()
-        conn.execute(
-            "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat["id"],)
-        )
-        return row
-    except (ApiError, ValidationError, EmbeddingError):
-        return None
 
 
 @router.post("/subjects/{subject_id}/chats", status_code=201, response_model=Chat)
@@ -755,7 +711,7 @@ def submit_attempt(
         db,
         "attempt:" + user["id"] + ":" + question["id"] + ":" + str(question["version"]),
     ) as conn:
-        chat = owned_chat(conn, chat_id, user)
+        owned_chat(conn, chat_id, user)
         row = conn.execute(
             "SELECT * FROM test_attempts WHERE test_id=%s AND client_attempt_id=%s",
             (test_id, body.client_attempt_id),
@@ -813,56 +769,6 @@ def submit_attempt(
         conn.commit()
         row = grade_attempt(conn, request.app.state.llm, question, row)
         conn.commit()
-        # Celebrate a correct answer right away; a wrong one only gets an
-        # explanation if the student asks for one via the explain endpoint,
-        # so they get a chance to reconsider before being told why.
-        if row["grading_status"] == "completed" and row["result"] == "correct":
-            react_to_attempt(
-                conn,
-                chat,
-                request.app.state.llm,
-                request.app.state.knowledge,
-                question,
-                row,
-            )
-            conn.commit()
-        elif row["grading_status"] != "completed":
+        if row["grading_status"] != "completed":
             response.status_code = 202
         return attempt_public(row)
-
-
-@router.post(
-    "/chats/{chat_id}/tests/{test_id}/attempts/{attempt_id}/explain",
-    response_model=Message | None,
-)
-def explain_attempt(
-    chat_id: str,
-    test_id: str,
-    attempt_id: str,
-    request: Request,
-    user: CurrentUser,
-) -> dict | None:
-    """On-demand: the student asked the tutor to explain why their last
-    answer was graded the way it was, rather than being told automatically."""
-    db = database(request)
-    with db.connection() as conn:
-        owned_chat(conn, chat_id, user)
-        _presentation, question = load_test(conn, chat_id, test_id)
-        attempt = conn.execute(
-            "SELECT * FROM test_attempts WHERE id=%s AND test_id=%s AND user_id=%s",
-            (attempt_id, test_id, user["id"]),
-        ).fetchone()
-        if not attempt or attempt["grading_status"] != "completed":
-            raise ApiError(404, "not_found", "Graded attempt not found.")
-    with generation_lock(db, "chat:" + chat_id) as conn:
-        chat = owned_chat(conn, chat_id, user)
-        reply = react_to_attempt(
-            conn,
-            chat,
-            request.app.state.llm,
-            request.app.state.knowledge,
-            question,
-            attempt,
-        )
-        conn.commit()
-        return public_message(reply) if reply else None

@@ -15,5 +15,5 @@ export const activities = [
 ] as const
 
 export type Activity = (typeof activities)[number]
-export type Message = { id: string; localKey?: string; entering?: boolean; role: 'user' | 'assistant'; text: string; time: number; test?: PublicQuestion | null; referencesTestId?: string | null }
+export type Message = { id: string; localKey?: string; entering?: boolean; role: 'user' | 'assistant'; text: string; time: number; test?: PublicQuestion | null }
 export type Chat = { id: string; subjectId: string; title: string; draft: string; messages: Message[]; saved?: boolean; connectionId?: string | null }
