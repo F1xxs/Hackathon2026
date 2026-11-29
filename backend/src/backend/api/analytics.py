@@ -474,6 +474,25 @@ def insights(
     return s.wrap(result)
 
 
+@router.post("/analytics/insights/refresh", response_model=Analytics[Insights])
+def refresh_insights(
+    subject_id: str, request: Request, user: CurrentUser, p: PeriodDep
+) -> dict:
+    """Lets a teacher ask for a fresh summary right away instead of waiting
+    out the normal stale-retry cooldown, e.g. after a prior attempt failed."""
+    s = snapshot(request, user, subject_id, p)
+    with database(request).connection() as conn:
+        conn.execute(
+            """INSERT INTO teaching_insights(subject_id,period_from,period_to,status,data,generated_at)
+            VALUES (%s,%s,%s,'pending',NULL,NULL)
+            ON CONFLICT (subject_id,period_from,period_to)
+            DO UPDATE SET status='pending',data=NULL,generated_at=NULL""",
+            (subject_id, p.start, p.end),
+        )
+        result = insights_data(conn, subject_id, p)
+    return s.wrap(result)
+
+
 @router.get("/dashboard", response_model=Analytics[Dashboard])
 def dashboard(
     subject_id: str,

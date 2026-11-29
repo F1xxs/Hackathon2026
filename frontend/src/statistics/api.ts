@@ -171,6 +171,26 @@ export function fetchInsights(
   return request(query, 'analytics/insights', {}, options)
 }
 
+/**
+ * Asks for a fresh AI teaching summary right away, instead of waiting out the
+ * normal stale-retry cooldown. Returns the summary as 'pending'; the caller
+ * polls fetchInsights (as it already does for a summary still generating).
+ */
+export function refreshInsights(
+  query: StatsQuery,
+  csrfToken: string,
+  options: RequestOptions = {},
+): Promise<AnalyticsResponse<Insights>> {
+  if (USE_MOCKS) {
+    return mockResponse(query, { ...getSubjectMock(query.subjectId).insights, status: 'pending' as const }, options.signal)
+  }
+  const search = new URLSearchParams({ from: query.period.from, to: query.period.to })
+  return apiRequest<AnalyticsResponse<Insights>>(
+    `/api/subjects/${encodeURIComponent(query.subjectId)}/analytics/insights/refresh?${search}`,
+    { method: 'POST', csrfToken, signal: options.signal },
+  )
+}
+
 async function request<T>(
   query: StatsQuery,
   path: string,

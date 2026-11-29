@@ -8,6 +8,7 @@ import {
   fetchInsights,
   fetchSubjects,
   fetchTests,
+  refreshInsights,
   StatsApiError,
   USE_MOCKS,
 } from './api'
@@ -142,7 +143,7 @@ export function StatisticsPage({ csrfToken }: { csrfToken: string }) {
           // A new key per subject resets filters, lists, and loaded data.
           <>
             {!USE_MOCKS && <StatisticsCleanup key={subject.id} subject={subject} csrfToken={csrfToken} onCleared={() => setRevision(value => value + 1)} />}
-            <SubjectDashboard key={`${subject.id}:${revision}`} subjectId={subject.id} period={period} tab={tab} />
+            <SubjectDashboard key={`${subject.id}:${revision}`} subjectId={subject.id} period={period} tab={tab} csrfToken={csrfToken} />
             {/* A new conversation per subject and period: answers are tied to that data. */}
             <AnalyticsAssistant key={`${subject.id}:${period.from}:${period.to}:${revision}`} subjectId={subject.id} subjectName={subject.name} period={period} csrfToken={csrfToken} />
           </>
@@ -216,9 +217,10 @@ interface SubjectDashboardProps {
   subjectId: string
   period: Period
   tab: Tab
+  csrfToken: string
 }
 
-function SubjectDashboard({ subjectId, period, tab }: SubjectDashboardProps) {
+function SubjectDashboard({ subjectId, period, tab, csrfToken }: SubjectDashboardProps) {
   const [reloadKey, setReloadKey] = useState(0)
   const [result, setResult] = useState<Keyed<LoadState> | null>(null)
   const [trend, setTrend] = useState<Keyed<Trend | 'error'> | null>(null)
@@ -313,6 +315,22 @@ function SubjectDashboard({ subjectId, period, tab }: SubjectDashboardProps) {
       controller.abort()
     }
   }, [insightsPending, query, requestKey])
+  // Lets a teacher retry right away after a failed summary, instead of
+  // waiting out the normal stale-retry cooldown.
+  const [insightsRefreshing, setInsightsRefreshing] = useState(false)
+  const [insightsRefreshError, setInsightsRefreshError] = useState('')
+  function generateSuggestions() {
+    if (insightsRefreshing) return
+    setInsightsRefreshing(true)
+    setInsightsRefreshError('')
+    refreshInsights(query, csrfToken)
+      .then((response) => setPolledInsights({ key: requestKey, value: response.data }))
+      .catch((error: unknown) => {
+        setInsightsRefreshError(error instanceof Error ? error.message : 'Could not start a new summary. Try again.')
+      })
+      .finally(() => setInsightsRefreshing(false))
+  }
+
   // Animate the summary only when it finished generating while this page was open.
   const insightsArrivedLive =
     dashboard?.insights.status === 'pending' && polledInsights?.key === requestKey && polledInsights.value.status !== 'pending'
@@ -354,7 +372,14 @@ function SubjectDashboard({ subjectId, period, tab }: SubjectDashboardProps) {
             onRetry={reload}
           />
           <TopicsSection topics={dashboard.topics} />
-          <InsightsSection insights={insights ?? dashboard.insights} topicNames={topicNames} animate={insightsArrivedLive} />
+          <InsightsSection
+            insights={insights ?? dashboard.insights}
+            topicNames={topicNames}
+            animate={insightsArrivedLive}
+            onGenerateSuggestions={generateSuggestions}
+            generating={insightsRefreshing}
+            generateError={insightsRefreshError}
+          />
           <ClustersSection
             query={query}
             initialPage={dashboard.question_clusters}

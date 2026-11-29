@@ -63,10 +63,17 @@ export function InsightsSection({
   insights,
   topicNames,
   animate = false,
+  onGenerateSuggestions,
+  generating = false,
+  generateError = '',
 }: {
   insights: Insights
   topicNames: Map<string, string>
   animate?: boolean
+  /** Asks the backend for a fresh summary right away. Omit to hide the retry action. */
+  onGenerateSuggestions?: () => void
+  generating?: boolean
+  generateError?: string
 }) {
   const tidy = (text: string) => tidyAiText(text, topicNames)
   const summary = insights.status === 'ready' && insights.summary ? tidy(insights.summary) : null
@@ -112,6 +119,15 @@ export function InsightsSection({
             statusMessages[insights.status === 'ready' ? 'insufficient_data' : insights.status]
           )}
         </p>
+      )}
+
+      {insights.status === 'failed' && onGenerateSuggestions && (
+        <div className="stats-insights__retry">
+          <button type="button" className="text-button" disabled={generating} onClick={onGenerateSuggestions}>
+            {generating ? 'Generating…' : 'Generate suggestions'}
+          </button>
+          {generateError && <p className="chat-error" role="alert">{generateError}</p>}
+        </div>
       )}
 
       {summary && (
