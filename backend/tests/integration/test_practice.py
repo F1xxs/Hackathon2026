@@ -219,7 +219,7 @@ def test_practice_question_follows_free_text_request(client, monkeypatch):
 
 @pytest.mark.parametrize("free_text", [False, True])
 @pytest.mark.parametrize("result", ["correct", "incorrect"])
-def test_tutor_feedback_stays_with_attempt_without_new_chat_messages(
+def test_correct_answers_get_chat_feedback_and_incorrect_answers_can_request_it(
     client, monkeypatch, free_text, result
 ):
     enroll(client, login_as(client))
@@ -262,14 +262,31 @@ def test_tutor_feedback_stays_with_attempt_without_new_chat_messages(
     response = client.post(f"{base}/tests/{tid}/attempts", json=body)
     assert response.status_code == 201, response.text
     assert response.json()["result"] == result
-    assert response.json()["feedback"] == feedback
+    grade_feedback = response.json()["feedback"]
+    assert grade_feedback
     assert (
-        client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == feedback
+        client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == grade_feedback
     )
-    assert client.get(f"{base}/messages").json()["items"] == before
+    messages = client.get(f"{base}/messages").json()["items"]
+    if result == "correct":
+        assert messages[:-1] == before
+        assert messages[-1]["content"] == feedback
+        assert messages[-1]["references_test_id"] == tid
+    else:
+        assert messages == before
     replay = client.post(f"{base}/tests/{tid}/attempts", json=body)
     assert replay.status_code == 200
-    assert replay.json()["feedback"] == feedback
+    assert replay.json()["feedback"] == grade_feedback
+    assert client.get(f"{base}/messages").json()["items"] == messages
+    if result == "incorrect":
+        assert calls == (["grade"] if free_text else [])
+        explanation = client.post(
+            f"{base}/tests/{tid}/attempts/{response.json()['attempt_id']}/explain"
+        )
+        assert explanation.status_code == 200, explanation.text
+        assert explanation.json()["content"] == feedback
+        assert explanation.json()["references_test_id"] == tid
+        assert client.get(f"{base}/messages").json()["items"] == before + [explanation.json()]
     assert calls == (["grade", "tutor"] if free_text else ["tutor"])
 
 
