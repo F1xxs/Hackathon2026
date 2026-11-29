@@ -159,6 +159,7 @@ def teacher_questions(
                     "requested_topic_id": topic_id,
                     "passages": list(passages.values()),
                     "previous_questions": payload.get("previous_questions", []),
+                    "source_images": payload.get("source_images", []),
                 },
             )
         )
@@ -218,6 +219,8 @@ def teacher_questions(
         ).fetchone():
             continue
         public = item.model_dump(exclude={"source_chunk_id", "answer_key", "rubric"})
+        allowed_images = {image["url"] for image in payload.get("source_images", []) if f"/materials/{passage['document_id']}/" in image["url"]}
+        public["image_urls"] = [url for url in item.image_urls if url in allowed_images]
         public["source"] = {
             "type": "course_material",
             "material_id": passage["document_id"],
@@ -249,6 +252,7 @@ def chat_questions(
     reply: TutorReply,
     candidates: list[dict],
     previous: list[str] | None = None,
+    image_urls: set[str] | None = None,
 ) -> list[dict]:
     available = {q["id"]: q for q in candidates}
     selected = []
@@ -266,6 +270,7 @@ def chat_questions(
             selected.append(candidate)
             seen_text.add(question_key(text))
     for generated in reply.questions:
+        generated = generated.model_copy(update={"image_urls": [url for url in generated.image_urls if url in (image_urls or set())]})
         key = question_key(generated.question_text)
         if not usable_question(generated.question_text) or key in seen_text:
             continue

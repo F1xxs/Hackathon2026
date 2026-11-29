@@ -28,8 +28,8 @@ def preview_client(monkeypatch):
 
 
 def test_preview_returns_content_without_saving(preview_client, monkeypatch):
-    fetch = Mock(return_value=("Biology", "  Cells & organisms  "))
-    monkeypatch.setattr(materials, "fetch_link_page", fetch)
+    fetch = Mock(return_value=("Biology", "  Cells & organisms  ", [], []))
+    monkeypatch.setattr(materials, "fetch_website", fetch)
     response = preview_client.post(
         "/api/materials/link-preview", json={"url": "https://example.com/lesson"}
     )
@@ -38,13 +38,15 @@ def test_preview_returns_content_without_saving(preview_client, monkeypatch):
         "status": "success",
         "title": "Biology",
         "content": "Cells & organisms",
+        "images": [],
+        "warnings": [],
     }
     fetch.assert_called_once_with("https://example.com/lesson")
 
 
 @pytest.mark.parametrize("content", [" \n", "x" * 1001])
 def test_preview_rejects_empty_or_excessive_text(preview_client, monkeypatch, content):
-    monkeypatch.setattr(materials, "fetch_link_page", lambda url: ("", content))
+    monkeypatch.setattr(materials, "fetch_website", lambda url: ("", content, [], []))
     response = preview_client.post(
         "/api/materials/link-preview", json={"url": "https://example.com"}
     )
@@ -54,7 +56,7 @@ def test_preview_rejects_empty_or_excessive_text(preview_client, monkeypatch, co
 def test_preview_fetch_error(preview_client, monkeypatch):
     monkeypatch.setattr(
         materials,
-        "fetch_link_page",
+        "fetch_website",
         Mock(side_effect=extraction.LinkFetchError("Unable to fetch this URL")),
     )
     response = preview_client.post(
@@ -68,7 +70,7 @@ def test_preview_fetch_error(preview_client, monkeypatch):
 
 def test_preview_requires_teacher_session_and_csrf(preview_client, monkeypatch):
     fetch = Mock()
-    monkeypatch.setattr(materials, "fetch_link_page", fetch)
+    monkeypatch.setattr(materials, "fetch_website", fetch)
     preview_client.cookies.clear()
     assert (
         preview_client.post(
@@ -104,7 +106,7 @@ def test_preview_requires_teacher_session_and_csrf(preview_client, monkeypatch):
 )
 def test_preview_rejects_invalid_urls(preview_client, monkeypatch, url):
     fetch = Mock()
-    monkeypatch.setattr(materials, "fetch_link_page", fetch)
+    monkeypatch.setattr(materials, "fetch_website", fetch)
     assert (
         preview_client.post(
             "/api/materials/link-preview", json={"url": url}

@@ -78,10 +78,22 @@ class LinkPreviewRequest(BaseModel):
         return LinkInput.no_credentials(url)
 
 
+class WebsiteImage(BaseModel):
+    source_url: str
+    alt: str = ""
+    caption: str = ""
+    heading: str = ""
+    context: str = ""
+    media_type: str = Field(pattern=r"^image/(png|jpeg|webp)$")
+    data_base64: str = Field(max_length=3_000_000)
+
+
 class LinkPreviewSuccess(BaseModel):
     status: Literal["success"] = "success"
     title: str
     content: str
+    images: list[WebsiteImage] = Field(default_factory=list, max_length=6)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class LinkPreviewFailure(BaseModel):

@@ -35,7 +35,8 @@ export function rehypeWave(msPerChar: number) {
       for (const child of node.children) {
         if (child.type === 'text') next.push(...split(child))
         else {
-          if (child.type === 'element') visit(child)
+          // Keep code/diagram payloads intact while prose animates.
+          if (child.type === 'element' && child.tagName !== 'pre' && child.tagName !== 'code') visit(child)
           next.push(child)
         }
       }

@@ -23,6 +23,7 @@ export interface QuestionOption {
 }
 
 export interface PublicQuestion {
+  image_urls?: string[]
   test_id: string
   question_id: string
   question_version: number
