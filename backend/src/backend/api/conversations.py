@@ -35,8 +35,8 @@ from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
 from backend.services.material_images import source_image_context
+from backend.services.practice_grading import single_choice_grade
 from backend.services.practice_questions import save_question, teacher_questions, chat_questions, previous_questions
-from backend.schemas.llm import Grade
 
 logger = logging.getLogger(__name__)
 
@@ -299,13 +299,7 @@ def attempt_public(row: dict) -> dict:
 def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict) -> dict:
     try:
         if question["public"]["answer_type"] == "single_choice":
-            correct = row["answer"]["selected_option_id"] == question["answer_key"]
-            grade = Grade(
-                result="correct" if correct else "incorrect",
-                feedback="Correct. Explain why this answer follows from the rule."
-                if correct
-                else "Not quite. Revisit the relevant rule and try again.",
-            )
+            grade = single_choice_grade(llm, question, row["answer"])
         else:
             grade = llm.complete(
                 "grade",

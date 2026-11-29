@@ -40,6 +40,9 @@ it does not erase the underlying records. Both actions require confirmation in a
 kept in workspace memory and reset on reload.
 Replies and grading feedback support Markdown. Tutor feedback on an answer stays
 inside its practice question panel instead of adding a chat message.
+After a multiple-choice submission, the tutor explains the concept, correct answer,
+and alternatives. Correctness is checked against the saved answer key; if explanation
+generation fails, feedback shows the correct answer and saved grading guidance.
 New messages appear immediately,
 with a typing indicator and a short reply entrance animation; reduced motion is
 respected. Subject links open a subject, and separate controls fold its chat list.

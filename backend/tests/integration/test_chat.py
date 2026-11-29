@@ -1,4 +1,4 @@
-from backend.schemas.llm import ExtractedQuestions, GeneratedQuestion, TutorReply
+from backend.schemas.llm import ExtractedQuestions, GeneratedQuestion, Grade, TutorReply
 from backend.services.llm import LLM
 from backend.workers.indexer import IndexWorker
 from tests.helpers import ADMIN, chat, enroll, login_as
@@ -141,15 +141,16 @@ def test_automatic_question_is_saved_atomically_and_keys_stay_private(
         "answer_key": "b",
         "rubric": "PRIVATE_GRADING_CRITERIA",
     }
-    monkeypatch.setattr(
-        LLM,
-        "complete",
-        lambda *args: TutorReply(
+    def complete(self, task, payload):
+        if task == "grade":
+            return Grade(result="correct", feedback="The power rule gives 2x.")
+        return TutorReply(
             content="Try this question.",
             questions=[GeneratedQuestion.model_validate(question)],
             teacher_question_ids=[],
-        ),
-    )
+        )
+
+    monkeypatch.setattr(LLM, "complete", complete)
     result = client.post(
         f"/api/chats/{cid}/messages",
         json={"content": "Help", "client_message_id": "auto"},
@@ -227,9 +228,13 @@ def test_delete_chat_requires_owner_csrf_and_preserves_teacher_statistics(
     cid = chat(client)
     kept = chat(client)
     material_question(client)
-    monkeypatch.setattr(
-        LLM, "complete", lambda *args: TutorReply(content="Keep practising.", questions=[], teacher_question_ids=[])
-    )
+
+    def complete(self, task, payload):
+        if task == "grade":
+            return Grade(result="correct", feedback="The power rule gives 2x.")
+        return TutorReply(content="Keep practising.", questions=[], teacher_question_ids=[])
+
+    monkeypatch.setattr(LLM, "complete", complete)
     test = client.post(
         f"/api/chats/{cid}/tests", json={"client_request_id": "delete-practice"}
     )

@@ -146,6 +146,8 @@ def test_generated_practice_question_can_be_answered_and_retried(client, monkeyp
     def complete(self, task, payload):
         if task == "question":
             return GeneratedQuestion.model_validate(question)
+        if task == "grade":
+            return Grade(result="correct", feedback="The power rule gives **2x**.")
         assert task == "tutor"
         return tutor_reply("What does the option you chose represent?")
 
@@ -227,31 +229,20 @@ def test_grading_feedback_stays_with_attempt_without_new_chat_messages(
     material_question(client, free_text)
     calls = []
 
-    if free_text:
-        feedback = (
-            "**Good reasoning.** The power rule gives 2x."
-            if result == "correct"
-            else "**Look again.** Multiply by the exponent and subtract one from it."
-        )
+    feedback = (
+        "**Correct answer: 2x.** The power rule multiplies by the exponent and "
+        "subtracts one from it: d(x²)/dx = 2x. The option x misses the factor of 2."
+    )
 
-        def complete(self, task, payload):
-            calls.append(task)
-            assert task == "grade"
-            return Grade(result=result, feedback=feedback)
+    def complete(self, task, payload):
+        calls.append(task)
+        assert task == "grade"
+        if not free_text:
+            assert payload["answer_key"] == "b"
+            assert payload["verified_result"] == result
+        return Grade(result=result, feedback=feedback)
 
-        monkeypatch.setattr(LLM, "complete", complete)
-    else:
-        feedback = (
-            "Correct. Explain why this answer follows from the rule."
-            if result == "correct"
-            else "Not quite. Revisit the relevant rule and try again."
-        )
-
-        def complete(self, task, payload):  # pragma: no cover - should not run
-            calls.append(task)
-            raise AssertionError("single_choice grading must not call the LLM")
-
-        monkeypatch.setattr(LLM, "complete", complete)
+    monkeypatch.setattr(LLM, "complete", complete)
 
     base = f"/api/chats/{cid}"
     test = client.post(
@@ -277,14 +268,14 @@ def test_grading_feedback_stays_with_attempt_without_new_chat_messages(
         client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == grade_feedback
     )
     assert client.get(f"{base}/messages").json()["items"] == before
-    assert calls == (["grade"] if free_text else [])
+    assert calls == ["grade"]
     replay = client.post(f"{base}/tests/{tid}/attempts", json=body)
     assert replay.status_code == 200
     assert replay.json()["feedback"] == feedback
-    assert calls == (["grade"] if free_text else [])
+    assert calls == ["grade"]
 
 
-def test_single_choice_grading_never_calls_llm(client, monkeypatch):
+def test_single_choice_grading_survives_unavailable_explanations(client, monkeypatch):
     from backend.core.helpers import ApiError
 
     enroll(client, login_as(client))
@@ -312,5 +303,5 @@ def test_single_choice_grading_never_calls_llm(client, monkeypatch):
     assert response.status_code == 201, response.text
     assert response.json()["grading_status"] == "completed"
     assert response.json()["result"] == "incorrect"
-    assert response.json()["feedback"]
+    assert "2x" in response.json()["feedback"]
     assert client.get(f"{base}/messages").json()["items"] == before
