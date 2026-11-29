@@ -41,6 +41,7 @@ from backend.services.chat_completion import ChatCompletion
 from backend.services.project_tutor import ProjectTutor
 from backend.services.project_context import ProjectContext
 from backend.services.vision import Vision
+from backend.services.storage_cleanup import clean_deleted_files
 from backend.watchdog.coordinator import WatchdogCoordinator
 from backend.watchdog.hub import HintEventHub
 from backend.watchdog.pipeline import ReviewPipeline
@@ -104,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.watchdog = watchdog
             await scheduler.start(review_pipeline.run)
             resources.push_async_callback(scheduler.stop)
+            await run_in_threadpool(clean_deleted_files, database, settings.storage_dir)
             worker = IndexWorker(database, embeddings, settings, vision)
             app.state.tutor_worker = TutorWorker(database, app.state.llm)
             if settings.worker_enabled:

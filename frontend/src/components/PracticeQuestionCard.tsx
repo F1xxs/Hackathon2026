@@ -3,7 +3,7 @@ import MarkdownContent from '../chat/MarkdownContent'
 import SourceIllustration from '../chat/SourceIllustration'
 import { useTextReveal } from '../chat/useTextReveal'
 import type { FormEvent } from 'react'
-import { explainAttempt, getTest, submitAttempt, newClientId } from '../tutor/api'
+import { getTest, submitAttempt, newClientId } from '../tutor/api'
 import type { AnswerInput, Attempt, PublicQuestion } from '../tutor/types'
 
 function answerOf(question: PublicQuestion, selectedOptionId: string, text: string): AnswerInput | null {
@@ -27,8 +27,6 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
   const [newFeedback, setNewFeedback] = useState(false)
   const [feedbackWave] = useTextReveal(attempt?.feedback?.length ?? 0, newFeedback)
   const [error, setError] = useState('')
-  const [explaining, setExplaining] = useState(false)
-  const [explained, setExplained] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,21 +64,6 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
     } catch { /* Keep showing the current state; the user can try again. */ }
   }
 
-  async function explain() {
-    if (!attempt || explaining) return
-    setExplaining(true)
-    setError('')
-    try {
-      await explainAttempt(chatId, attempt.test_id, attempt.attempt_id, csrfToken)
-      setExplained(true)
-      onAttempt()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to get an explanation right now. Please try again.')
-    } finally {
-      setExplaining(false)
-    }
-  }
-
   const answered = Boolean(attempt)
   // Once answered, the same inputs stay in place (disabled, pre-filled with
   // what was actually submitted) instead of swapping to a different layout —
@@ -104,8 +87,6 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
       <strong>{resultLabel(attempt?.result ?? null)}</strong>
       {attempt?.feedback && <MarkdownContent waveMsPerChar={feedbackWave}>{attempt.feedback}</MarkdownContent>}
       {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
-      {attempt?.grading_status === 'completed' && attempt.result !== 'correct' && !explained &&
-        <button type="button" className="text-button" disabled={explaining} onClick={() => void explain()}>{explaining ? 'Asking…' : 'Explain'}</button>}
       {error && <p className="chat-error" role="alert">{error}</p>}
     </div>}
   </div>

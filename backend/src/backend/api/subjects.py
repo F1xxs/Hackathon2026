@@ -6,19 +6,22 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
+from psycopg.errors import DeadlockDetected, LockNotAvailable
 
 from backend.api.accounts import CurrentUser, Input, require_role, subject_access
 from backend.api.knowledge import Service
-from backend.core.helpers import database
+from backend.core.helpers import ApiError, database
 from backend.schemas.knowledge import DocumentPage
 from backend.schemas.tutor import Subject
 from backend.services.material_images import IMAGE_ERRORS, material_images
+from backend.services.storage_cleanup import clean_deleted_files
+from backend.services.subjects import delete_subject_data
 
 router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
 
 class SubjectInput(Input):
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=30)
 
 
 class JoinCode(BaseModel):
@@ -31,6 +34,19 @@ def public_subject(row: dict, teacher: dict) -> dict:
         "name": row["name"],
         "teacher": {"id": teacher["id"], "display_name": teacher["display_name"]},
     }
+
+
+@router.delete("/{subject_id}", status_code=204)
+def delete_subject(subject_id: str, request: Request, user: CurrentUser) -> Response:
+    db = database(request)
+    try:
+        with db.connection() as conn:
+            subject = subject_access(conn, subject_id, user, "teacher")
+            delete_subject_data(conn, subject)
+    except (LockNotAvailable, DeadlockDetected):
+        raise ApiError(409, "subject_busy", "This subject is busy. Retry deleting it shortly.") from None
+    clean_deleted_files(db, request.app.state.settings.storage_dir)
+    return Response(status_code=204)
 
 
 @router.patch("/{subject_id}", response_model=Subject)

@@ -41,8 +41,6 @@ export interface Message {
   content: string
   created_at: string
   test: PublicQuestion | null
-  /** test_id of the question this message is explaining/reacting to, if any. */
-  references_test_id: string | null
 }
 
 export interface TutorResponse {

@@ -145,22 +145,3 @@ export function submitAttempt(
     signal,
   })
 }
-
-/**
- * Asks the tutor to explain why a graded attempt was marked right/wrong,
- * posting the explanation into the chat. Returns the new assistant message,
- * or null if the tutor couldn't produce one (rare; the attempt's own result
- * is unaffected either way).
- */
-export function explainAttempt(
-  chatId: string,
-  testId: string,
-  attemptId: string,
-  csrfToken: string,
-  signal?: AbortSignal,
-): Promise<Message | null> {
-  return apiRequest<Message | null>(
-    `/api/chats/${encodeURIComponent(chatId)}/tests/${encodeURIComponent(testId)}/attempts/${encodeURIComponent(attemptId)}/explain`,
-    { method: 'POST', csrfToken, signal },
-  )
-}

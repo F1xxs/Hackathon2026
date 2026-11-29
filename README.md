@@ -23,6 +23,12 @@ Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
 saved project; chat can continue without filesystem access while it is offline.
 Teachers can manage subjects/materials and open analytics from the sidebar.
+In the subject editor, **Delete subject** lets the owning teacher permanently remove
+the subject for everyone after a warning dialog. This removes enrollments, all chats
+(including retained deleted chats), practice data, statistics, sources, embeddings and
+uploaded originals. Accounts, connected projects and other subjects are kept. Busy chats
+or uploads must finish before deletion; failed original-file cleanup is retried by the
+index worker and on backend startup.
 The subject editor can delete ready or failed sources using ×. Refresh reloads processing
 statuses; it does not retry a failed indexing job.
 Students and teachers can chat within their own subjects and delete their chats

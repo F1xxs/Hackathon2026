@@ -46,6 +46,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const [chatToDelete, setChatToDelete] = useState<Chat | null>(null)
   const [selectedProject, setSelectedProject] = useState('')
   const [editor, setEditor] = useState<Subject | 'new' | null>(null)
+  const [subjectNotice, setSubjectNotice] = useState('')
   const [activity, setActivity] = useState<Activity | null>(null)
   const [reconnectId, setReconnectId] = useState('')
   const [subjectDrafts, setSubjectDrafts] = useState<Record<string, string>>({})
@@ -64,8 +65,6 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   const messages = activeChat?.messages ?? []
   const draft = activeChat?.draft ?? (subject ? subjectDrafts[subject.id] ?? '' : '')
   const hasConversation = messages.length > 0
-  // Lets a reaction/explanation message show which practice question it's about.
-  const questionByTestId = new Map(messages.filter(message => message.test).map(message => [message.test!.test_id, message.test!]))
   const replyPending = !!waitingChatId && waitingChatId === activeChat?.id
   const analytics = route === '/analytics'
   const isTeacher = user.role === 'teacher'
@@ -227,6 +226,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         </button>
         </div>
       </header>
+      {subjectNotice && <p className="preview-notice" role="status">{subjectNotice}</p>}
       {analytics ? isTeacher ? <section className="analytics-view" aria-label="Teacher analytics"><Suspense fallback={<p role="status">Loading analytics…</p>}><AnalyticsPage csrfToken={csrfToken} /></Suspense></section>
         : <section className="subject-selection"><h1>Teacher access required</h1><p>Analytics is available to teachers.</p><a href="#/">Back to workspace</a></section>
         : !subject ? <SubjectCatalog subjects={subjects} user={user} csrfToken={csrfToken} error={error} onCreate={openSubjectEditor} onEdit={setEditor} onJoined={addSubject} /> : <>
@@ -235,7 +235,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
           {hasConversation ? <section className="conversation-content" aria-labelledby="conversation-title">
             <div className="conversation-title"><p><Icon name={subject.icon} /><span>{subject.title}</span></p><h1 id="conversation-title">{activeChat?.title}</h1></div>
             <div className="date-separator"><span>{dateFormat.format(messages[0].time)}</span></div>
-            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.localKey ?? message.id} entering={!!message.entering} message={message} referencedQuestion={message.referencesTestId ? questionByTestId.get(message.referencesTestId) : undefined} chatId={activeChat!.id} csrfToken={csrfToken} onAttempt={() => reloadMessages(activeChat!.id)} /> : <article className={`user-message${message.entering ? ' message-enter' : ''}`} key={message.localKey ?? message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}{replyPending && <TypingIndicator label={loadingLabel} />}</div>
+            <div className="message-log" role="log" aria-label="Chat messages">{messages.map(message => message.role === 'assistant' ? <AssistantMessage key={message.localKey ?? message.id} entering={!!message.entering} message={message} chatId={activeChat!.id} csrfToken={csrfToken} onAttempt={() => reloadMessages(activeChat!.id)} /> : <article className={`user-message${message.entering ? ' message-enter' : ''}`} key={message.localKey ?? message.id} aria-label="Your message"><div className="message-meta"><span className="visually-hidden">You</span><time dateTime={new Date(message.time).toISOString()}>{timeFormat.format(message.time)}</time></div><p>{message.text}</p></article>)}{replyPending && <TypingIndicator label={loadingLabel} />}</div>
           </section> : <section className="chat-welcome" aria-labelledby="welcome-title"><h1 id="welcome-title">{subject.title}</h1><p>Ask a question, or choose a study activity.</p><div className="activity-grid">{activities.map(item => <button className="activity-card" disabled={pending} onClick={() => setActivity(item)} key={item.id}><span className="card-icon-row"><Icon name={item.icon} /><Icon name="arrowRight" /></span><strong>{item.title}</strong><span>{item.description}</span></button>)}</div></section>}
         </div>
         <footer className="composer-area">
@@ -253,7 +253,15 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     </main>
     {chatToDelete && <DeleteConfirmation kind="chat" name={chatToDelete.title} description="This will remove the conversation from your history. Its questions and practice results are retained for teacher statistics." onConfirm={() => deleteChat(chatToDelete)} onCancel={() => setChatToDelete(null)} />}
     <UserSettings dialogRef={settingsRef} user={user} onLogout={onLogout} />
-    {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onSaved={value => {
+    {isTeacher && editor && <SubjectEditor key={editor === 'new' ? 'new' : editor.id} subject={editor === 'new' ? null : editor} csrfToken={csrfToken} onClose={() => setEditor(null)} onDeleted={id => {
+      setSubjects(current => current.filter(item => item.id !== id))
+      setChats(current => current.filter(item => item.subjectId !== id))
+      setSubjectDrafts(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)))
+      setEditor(null)
+      setActivity(null)
+      setSubjectNotice('Subject deleted for you and all enrolled students.')
+      window.location.hash = '/'
+    }} onSaved={value => {
       setSubjects(current => [...current.filter(item => item.id !== value.id), value].sort((a, b) => a.title.localeCompare(b.title)))
     }} />}
   </div>

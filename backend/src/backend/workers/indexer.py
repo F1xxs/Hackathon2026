@@ -14,6 +14,7 @@ from backend.db.database import Database
 from backend.services.embeddings import Embeddings
 from backend.services.extraction import document_chunks
 from backend.services.vision import Vision
+from backend.services.storage_cleanup import clean_deleted_files
 
 logger = logging.getLogger(__name__)
 
@@ -181,6 +182,7 @@ class IndexWorker:
     def run(self) -> None:
         while not self.stop.is_set():
             try:
+                clean_deleted_files(self.database, self.settings.storage_dir)
                 if document := self.claim():
                     self.process(document)
                     continue

@@ -173,3 +173,36 @@ def test_missing_join_codes_are_backfilled_and_required(client):
         assert conn.execute(
             "SELECT join_code FROM subjects WHERE id='sub_math'"
         ).fetchone()["join_code"] == code
+
+
+def test_legacy_infinite_analytics_cutoff_is_migrated_without_losing_statistics(client):
+    enroll(client, login_as(client))
+    login_as(client, "teacher@example.edu", "teacher")
+    finite = client.post("/api/subjects", json={"name": "Already cleared"}).json()["id"]
+    database = client.app.state.knowledge.database
+    with database.connection() as conn:
+        # Recreate the schema left behind by the first analytics implementation.
+        conn.execute("ALTER TABLE subjects ALTER COLUMN analytics_cleared_before SET DEFAULT '-infinity'")
+        conn.execute("UPDATE subjects SET analytics_cleared_before='-infinity'")
+        conn.execute("ALTER TABLE subjects ALTER COLUMN analytics_cleared_before SET NOT NULL")
+        conn.execute(
+            "UPDATE subjects SET analytics_cleared_before='2026-11-01T00:00:00Z' WHERE id=%s",
+            (finite,),
+        )
+        conn.execute("INSERT INTO chats(id,subject_id,user_id,title) VALUES ('legacy_chat','sub_math','teacher_1','Keep history')")
+    database.initialize()
+    database.initialize()
+    with database.connection() as conn:
+        rows = conn.execute("SELECT id,analytics_cleared_before FROM subjects").fetchall()
+        cutoffs = {row["id"]: row["analytics_cleared_before"] for row in rows}
+        assert cutoffs["sub_math"] is None
+        assert cutoffs[finite].isoformat() == "2026-11-01T00:00:00+00:00"
+        assert conn.execute("SELECT 1 FROM chats WHERE id='legacy_chat'").fetchone()
+    # RETURNING * and subject_access must work for both new and existing subjects.
+    created = client.post("/api/subjects", json={"name": "After upgrade"})
+    assert created.status_code == 201, created.text
+    updated = client.patch("/api/subjects/sub_math", json={"name": "Calculus after upgrade"})
+    assert updated.status_code == 200, updated.text
+    params = {"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"}
+    dashboard = client.get("/api/subjects/sub_math/dashboard", params=params)
+    assert dashboard.status_code == 200, dashboard.text

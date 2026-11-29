@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import MarkdownContent from '../../chat/MarkdownContent'
 import { askAnalyticsAssistant, type AssistantTurn } from '../api'
-import { periodForWeeks } from '../format'
+import { inclusiveEndDate } from '../dateRange'
+import type { Period } from '../types'
 import { waveDuration, waveStep } from '../wave'
 
 const SUGGESTIONS = [
@@ -16,7 +17,7 @@ type Turn = AssistantTurn & { id: string; live?: boolean }
 interface AnalyticsAssistantProps {
   subjectId: string
   subjectName: string
-  weeks: number
+  period: Period
   csrfToken: string
 }
 
@@ -24,7 +25,7 @@ interface AnalyticsAssistantProps {
  * Chat with an AI assistant about the statistics on this page. It answers from
  * the subject's aggregated data for the selected period; nothing is stored.
  */
-export function AnalyticsAssistant({ subjectId, subjectName, weeks, csrfToken }: AnalyticsAssistantProps) {
+export function AnalyticsAssistant({ subjectId, subjectName, period, csrfToken }: AnalyticsAssistantProps) {
   const [open, setOpen] = useState(false)
   // The panel plays its closing animation before it is removed.
   const [closing, setClosing] = useState(false)
@@ -98,7 +99,7 @@ export function AnalyticsAssistant({ subjectId, subjectName, weeks, csrfToken }:
     try {
       const reply = await askAnalyticsAssistant(
         subjectId,
-        periodForWeeks(weeks),
+        period,
         history.slice(-20).map(({ role, content }) => ({ role, content })),
         csrfToken,
         controller.signal,
@@ -152,7 +153,7 @@ export function AnalyticsAssistant({ subjectId, subjectName, weeks, csrfToken }:
         <span className="stats-assistant-panel__mark" aria-hidden="true"><SparkIcon /></span>
         <div>
           <h2 id="analytics-assistant-title">Analytics assistant</h2>
-          <p>{subjectName}, last {weeks} weeks</p>
+          <p>{subjectName}, {periodLabel(period)}</p>
         </div>
         <button type="button" className="stats-assistant-panel__close" aria-label="Close assistant" onClick={close}>×</button>
       </header>
@@ -235,4 +236,10 @@ function SparkIcon() {
       <circle cx="15.5" cy="15" r="1.6" fill="currentColor" />
     </svg>
   )
+}
+
+/** "31 Oct – 29 Nov" for the selected dates (the period end is exclusive). */
+function periodLabel(period: Period): string {
+  const format = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return `${format(new Date(period.from))} – ${format(new Date(`${inclusiveEndDate(period)}T00:00:00`))}`
 }

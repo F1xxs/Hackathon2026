@@ -69,9 +69,9 @@ def upload_materials(
     collection. The collection is resolved server-side from the subject the
     requesting teacher owns — never accepted from the client."""
     with database(request).connection() as conn:
-        subject = subject_access(conn, subject_id, user, "teacher")
-    knowledge: KnowledgeService = request.app.state.knowledge
-    return knowledge.upload_files(files, subject["collection"])
+        subject = subject_access(conn, subject_id, user, "teacher", lock=True)
+        knowledge: KnowledgeService = request.app.state.knowledge
+        return knowledge.upload_files(files, subject["collection"])
 
 
 @router.post("/links", status_code=202, response_model=list[LinkResult])
@@ -82,11 +82,11 @@ def add_links(
     supplied title/description until the teacher runs the check endpoint (or
     the background worker's best-effort fetch succeeds)."""
     with database(request).connection() as conn:
-        subject = subject_access(conn, subject_id, user, "teacher")
-    knowledge: KnowledgeService = request.app.state.knowledge
-    return knowledge.save_links(
-        LinkBatch(collection=subject["collection"], links=body.links)
-    )
+        subject = subject_access(conn, subject_id, user, "teacher", lock=True)
+        knowledge: KnowledgeService = request.app.state.knowledge
+        return knowledge.save_links(
+            LinkBatch(collection=subject["collection"], links=body.links)
+        )
 
 
 @router.post("/links/check", response_model=LinkCheckResponse)
@@ -97,6 +97,6 @@ def check_links(
     reports which ones failed. Successful fetches replace that link's indexed
     content with the real page text."""
     with database(request).connection() as conn:
-        subject = subject_access(conn, subject_id, user, "teacher")
-    knowledge: KnowledgeService = request.app.state.knowledge
-    return LinkCheckResponse(results=knowledge.check_links(subject["collection"]))
+        subject = subject_access(conn, subject_id, user, "teacher", lock=True)
+        knowledge: KnowledgeService = request.app.state.knowledge
+        return LinkCheckResponse(results=knowledge.check_links(subject["collection"]))

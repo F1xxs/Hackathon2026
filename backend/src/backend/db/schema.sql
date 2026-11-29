@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS subjects (
 );
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS analytics_cleared_before timestamptz;
+-- Upgrade databases that used -infinity as the "never cleared" sentinel.
+-- psycopg cannot decode infinite timestamps; NULL has the same analytics meaning.
+ALTER TABLE subjects ALTER COLUMN analytics_cleared_before DROP DEFAULT;
+ALTER TABLE subjects ALTER COLUMN analytics_cleared_before DROP NOT NULL;
+UPDATE subjects SET analytics_cleared_before=NULL
+WHERE analytics_cleared_before='-infinity'::timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
 DO $$
 DECLARE subject_row record;
@@ -75,7 +81,6 @@ CREATE TABLE IF NOT EXISTS test_presentations (
     FOREIGN KEY(question_id,question_version) REFERENCES practice_questions(id,version),
     UNIQUE(chat_id,client_request_id)
 );
-ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS references_test_id text REFERENCES test_presentations(id);
 CREATE TABLE IF NOT EXISTS test_attempts (
     id text PRIMARY KEY, test_id text NOT NULL REFERENCES test_presentations(id),
     user_id text NOT NULL REFERENCES app_users(id), question_id text NOT NULL, question_version integer NOT NULL,
@@ -89,6 +94,10 @@ CREATE TABLE IF NOT EXISTS teaching_insights (
     period_to timestamptz NOT NULL, status text NOT NULL DEFAULT 'pending', data jsonb,
     generated_at timestamptz, evidence_updated_at timestamptz,
     PRIMARY KEY(subject_id,period_from,period_to)
+);
+-- No document FK: originals still need removal after their database rows are gone.
+CREATE TABLE IF NOT EXISTS pending_file_deletions (
+    document_id uuid PRIMARY KEY
 );
 CREATE INDEX IF NOT EXISTS chats_owner ON chats(user_id,subject_id,updated_at);
 CREATE INDEX IF NOT EXISTS messages_chat ON chat_messages(chat_id,created_at,id);
