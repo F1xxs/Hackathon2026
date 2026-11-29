@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS subjects (
 );
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS analytics_cleared_before timestamptz;
+-- Upgrade databases that used -infinity as the "never cleared" sentinel.
+-- psycopg cannot decode infinite timestamps; NULL has the same analytics meaning.
+ALTER TABLE subjects ALTER COLUMN analytics_cleared_before DROP DEFAULT;
+ALTER TABLE subjects ALTER COLUMN analytics_cleared_before DROP NOT NULL;
+UPDATE subjects SET analytics_cleared_before=NULL
+WHERE analytics_cleared_before='-infinity'::timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
 DO $$
 DECLARE subject_row record;
