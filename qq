@@ -1,0 +1,50 @@
+[33mf469836[m[33m ([m[1;36mHEAD -> [m[1;32mfrontend[m[33m)[m Merge branch 'fix-ant' into frontend
+[33m2381e8d[m[33m ([m[1;32mfix-ant[m[33m)[m fix1
+[33mbbe2e6f[m[33m ([m[1;31morigin/frontend[m[33m)[m Change scrollbar for subjects
+[33m884d0d0[m Merge remote-tracking branch 'origin/feature/statistics-dashboard' into frontend
+[33m469ef5b[m[33m ([m[1;32mdevelop[m[33m)[m feat: add teacher text
+[33m9ce815f[m update
+[33maf5d68c[m Merge remote-tracking branch 'origin/develop' into develop
+[33m93b63d1[m feat: a lot of new stuff
+[33mf4c9030[m merge: integrate Lecly logo and theme into develop
+[33mc017da6[m Merge branch 'feature/folio-figma-frontend' into develop
+[33m8459241[m[33m ([m[1;31morigin/feature/folio-figma-frontend[m[33m)[m Merge branch 'feature/statistics-dashboard' into feature/folio-figma-frontend
+[33m99554a0[m Md for chat
+[33mdb28803[m[33m ([m[1;31morigin/feature/theme[m[33m, [m[1;32mfeature/theme[m[33m)[m pizda
+[33m3fa943c[m xuinya 2
+[33mf74e4d0[m Merge remote-tracking branch 'origin/develop' into develop
+[33ma977871[m llm instructions fix
+[33md7691de[m Merge branch 'feature/statistics-dashboard' into feature/folio-figma-frontend
+[33m29c4e28[m xuinya
+[33m56c833d[m Fix upload
+[33m19424d3[m merge: integrate develop API flows with teacher workspace and pinned chats
+[33ma7e6c50[m pinned chats for teacher
+[33mf0f73e4[m merge: integrate teacher subject management into study workspace
+[33m06f6a37[m feat: frontend api
+[33m0c81b4a[m[33m ([m[1;31morigin/feature/pinned-chats[m[33m)[m Fix scroll + add pinned chats
+[33md0abd34[m[33m ([m[1;32mfeature/folio-figma-frontend[m[33m)[m Merge branch 'develop' into feature/folio-figma-frontend
+[33mcf26150[m Roles
+[33m4fbdf45[m feat: teacher can create subjects, add documents, student joins with code, logger
+[33mb30d38d[m Merge remote-tracking branch 'origin/develop' into feature/teacher-subject-management
+[33m38d5c99[m Login
+[33m42c0bec[m feat(remote-connect): merge MCP bridge with user authentication
+[33m0a547fc[m feat(remote-connect): expose local files through a read-only MCP bridge
+[33mcf3438a[m Merge branch 'feature/folio-figma-frontend' into develop
+[33m1f068cb[m Merge remote-tracking branch 'remotes/origin/feature/statistics-dashboard' into feature/folio-figma-frontend
+[33mb74ce8a[m fix: type fixes
+[33me9d9f00[m feat(stats): add teacher statistics page
+[33m4b08c5c[m UI_1
+[33m728a974[m Add integration and unit tests for tutor functionality and embeddings
+[33md203429[m feat: tutor based dashboard + basic endpoints
+[33m6e2ed1b[m Init front
+[33m37e2e8f[m Merge remote-tracking branch 'origin/develop' into develop
+[33m5cfeb32[m feat: spec for dashboard
+[33m28c247a[m Database Read/Write + AI base
+[33m8866cf1[m[33m ([m[1;32m=a[m[33m)[m docs: organize developer guidance and define documentation policy
+[33mc7ef596[m docs: simplify agent instructions and consolidate project guidance
+[33m5349e02[m chore: gitignore extend
+[33m7fc00e4[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m fix: add idea to gitingonre
+[33m77aa73d[m chore(skills): add repository-local development skills
+[33m74d8725[m Agent branch instructions
+[33md599c7d[m Let's go
+[33m7829e3b[m first commit
