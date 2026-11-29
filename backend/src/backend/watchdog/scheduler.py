@@ -7,6 +7,10 @@ from collections.abc import Awaitable, Callable
 
 from backend.core.settings.watchdog import WatchdogSettings
 from backend.schemas.watchdog import CodeCandidate
+from backend.watchdog.limits import (
+    MAX_CONCURRENT_REVIEWS_PER_FILE,
+    MAX_TRACKED_CANDIDATE_PATHS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +71,7 @@ class ReviewScheduler:
         key = (candidate.project_id, candidate.path)
         self._latest_candidates[key] = candidate
         self._latest_candidates.move_to_end(key)
-        while len(self._latest_candidates) > self.settings.watchdog_max_paths:
+        while len(self._latest_candidates) > MAX_TRACKED_CANDIDATE_PATHS:
             self._latest_candidates.popitem(last=False)
         return self._enqueue(candidate, user_id)
 
@@ -114,7 +118,7 @@ class ReviewScheduler:
         )
         file_semaphore = self._file_semaphores.setdefault(
             (candidate.project_id, candidate.path),
-            asyncio.Semaphore(self.settings.watchdog_max_concurrent_per_file),
+            asyncio.Semaphore(MAX_CONCURRENT_REVIEWS_PER_FILE),
         )
         async with project_semaphore, file_semaphore:
             assert self._review is not None

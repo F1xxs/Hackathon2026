@@ -15,6 +15,7 @@ from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
 
 from backend.core.config import Settings
+from backend.services.ingestion_limits import MAX_EXTRACTED_TEXT_CHARS
 from backend.services.vision import Vision
 
 logger = logging.getLogger(__name__)
@@ -151,7 +152,7 @@ def extract_pages(
         text = text.replace("\x00", "").strip()
         total += len(text)
         if total > max_chars:
-            raise ValueError("Extracted text exceeds the configured character limit")
+            raise ValueError("Extracted text exceeds the maximum character limit")
         return TextChunk(text, page)
 
     if suffix == ".pdf":
@@ -179,7 +180,7 @@ def extract_pages(
         # Pack short paragraphs together, retaining source order and bounding vector count.
         text = "\n".join(parts)
         if len(text) > max_chars:
-            raise ValueError("Extracted text exceeds the configured character limit")
+            raise ValueError("Extracted text exceeds the maximum character limit")
         yield TextChunk(text)
     elif suffix in IMAGE_SUFFIXES:
         if vision is None:
@@ -192,7 +193,7 @@ def extract_pages(
         with path.open("r", encoding="utf-8-sig") as source:
             text = source.read(max_chars + 1)
         if len(text) > max_chars:
-            raise ValueError("Text file exceeds the configured character limit")
+            raise ValueError("Text file exceeds the maximum character limit")
         if suffix in {".html", ".htm"}:
             parser = TextHTMLParser()
             parser.feed(text)
@@ -231,7 +232,7 @@ def document_chunks(
         bookmark = f"{document['title']}\n{document['url']}\n{document['description']}"
         try:
             page_text = fetch_link_text(document["url"]).strip()
-            if not page_text or len(page_text) > settings.max_text_chars:
+            if not page_text or len(page_text) > MAX_EXTRACTED_TEXT_CHARS:
                 raise LinkFetchError("Fetched page was empty or too large")
             text = f"{document['title']}\n{document['url']}\n\n{page_text}"
         except LinkFetchError as exc:
@@ -244,7 +245,7 @@ def document_chunks(
         pages = extract_pages(
             settings.storage_dir / str(document["id"]),
             document["filename"],
-            settings.max_text_chars,
+            MAX_EXTRACTED_TEXT_CHARS,
             vision,
         )
     return split_chunks(pages, settings.chunk_size, settings.chunk_overlap)

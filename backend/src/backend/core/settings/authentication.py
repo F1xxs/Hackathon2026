@@ -11,8 +11,6 @@ class AuthenticationSettings(BaseModel):
     ]
     session_cookie_secure: bool = False
     auth_rate_limit: int = Field(default=30, ge=1)
-    seed_teacher_password: SecretStr = SecretStr("")
-    seed_student_password: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def validate_service_keys(self) -> "AuthenticationSettings":

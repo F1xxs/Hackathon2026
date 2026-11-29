@@ -17,7 +17,11 @@ from backend.schemas.knowledge import (
     LinkResult,
     UploadResponse,
 )
-from backend.services.extraction import LinkFetchError, fetch_link_page
+from backend.services.extraction import (
+    MAX_EXTRACTED_TEXT_CHARS,
+    LinkFetchError,
+    fetch_link_page,
+)
 from backend.services.knowledge import KnowledgeService
 
 router = APIRouter(
@@ -38,10 +42,8 @@ def preview_link(
         content = content.replace("\x00", "").strip()
         if not content:
             raise LinkFetchError("No readable text was extracted from this page.")
-        if len(content) > request.app.state.settings.max_text_chars:
-            raise LinkFetchError(
-                "Extracted text exceeds the configured character limit."
-            )
+        if len(content) > MAX_EXTRACTED_TEXT_CHARS:
+            raise LinkFetchError("Extracted text exceeds the maximum character limit.")
     except LinkFetchError as exc:
         return LinkPreviewFailure(message=str(exc))
     return LinkPreviewSuccess(

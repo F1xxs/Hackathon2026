@@ -175,23 +175,21 @@ Mock tokens and knowledge-service keys are not accepted. No local listening port
 needed. All files within the selected root are in scope; symlinks are blocked and
 reads/searches are bounded. The CLI supports macOS and Linux.
 
-To also review saved code changes in the background, run from the repository root:
-
-```sh
-make -C backend connect-watch DIR=/absolute/path/to/project
-```
-
+The same connection can review saved code changes. Enable **Review saved code
+changes** in the selected project's **Review settings** panel. The backend sends the
+setting to the connected CLI, which starts or stops watching without a reconnect.
 Override `DEBOUNCE_SECONDS` and `IDLE_SECONDS` for faster manual testing:
 
 ```sh
-make -C backend connect-watch DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SECONDS=5
+make -C backend connect DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SECONDS=5
 ```
 
-Watching is opt-in. The CLI snapshots supported code files, groups saves with a
-3-second trailing debounce, and submits meaningful changes after 25 seconds of
-inactivity. `--debounce-seconds` and `--idle-seconds` adjust those timings. This is
-an idle heuristic, not function completion detection; unsaved IDE edits are not
-visible. Tree-sitter function tracking is deferred.
+Watching is off for each new project until that toggle is enabled. The CLI then
+snapshots supported code files, groups saves with a 3-second trailing debounce, and
+submits meaningful changes after 25 seconds of inactivity. `--debounce-seconds` and
+`--idle-seconds` adjust those timings. This is an idle heuristic, not function
+completion detection; unsaved IDE edits are not visible. Tree-sitter function
+tracking is deferred.
 
 The backend triages candidates and verifies suspected bugs with read-only project
 tools before publishing a hint. Review runs outside the chat history. Hints appear
@@ -216,21 +214,11 @@ for that revision; a later saved change allows a fresh review.
 
 ### Configuration
 
-Required variables and examples live in [backend/.env.example](backend/.env.example).
-Keep secrets in ignored `.env` files. Configure `LLM_BASE_URL`, `LLM_API_KEY`, and
-`LLM_MODEL` for the tutor; project chat additionally requires native function calling.
-`TUTOR_PERSONA` selects the encouraging or sarcastic tutor style. Configure the
-optional `VISION_*` provider to transcribe uploaded images. Embedding configuration
-is independent. Document text and search queries go to the
-embedding provider; unavailable providers produce errors rather than fake results.
-Changing embedding identity/dimensions or chunk settings requires re-ingestion in a
-new database. Configure `ALLOWED_ORIGINS` for the website and enable secure cookies
-when deploying over HTTPS.
-
-Knowledge service keys must be different random values of at least 32 characters.
-Generate each with `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"`
-from `backend/`. Compose overrides the database hostname and storage path for containers.
-See [compose.yaml](compose.yaml) for container configuration.
+See [env configuration](backend/docs/environment.md) for loading behavior, defaults, required
+values, provider setup, and feature-specific variables. Start from
+[backend/.env.example](backend/.env.example) and keep secrets in ignored `.env` files.
+Compose overrides the database hostname and storage path for containers as described
+in [compose.yaml](compose.yaml).
 
 ### Conventions
 

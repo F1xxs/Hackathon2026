@@ -6,6 +6,7 @@ import anyio
 from backend.core.settings.watchdog import WatchdogSettings
 from backend.remote_connect.connection import RemoteConnection
 from backend.schemas.watchdog import CodeCandidate, CodeChanged
+from backend.watchdog.limits import MAX_TRACKED_CANDIDATE_PATHS
 from backend.watchdog.scheduler import ReviewScheduler
 from backend.watchdog.store import WatchdogStore
 
@@ -32,8 +33,6 @@ class WatchdogCoordinator:
     async def handle_event(
         self, connection: RemoteConnection, user: dict, raw: dict[str, Any]
     ) -> bool:
-        if not self.settings.watchdog_enabled:
-            return False
         event_type = raw.get("type")
         if event_type == "code_changed":
             changed = CodeChanged.model_validate(raw)
@@ -90,7 +89,7 @@ class WatchdogCoordinator:
             return
         self._latest[key] = (session_id, revision, digest)
         self._latest.move_to_end(key)
-        while len(self._latest) > self.settings.watchdog_max_paths:
+        while len(self._latest) > MAX_TRACKED_CANDIDATE_PATHS:
             self._latest.popitem(last=False)
         if current is None or current[0] != session_id or current[2] != digest:
             self.scheduler.invalidate_path(key)

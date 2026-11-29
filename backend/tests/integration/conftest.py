@@ -47,7 +47,6 @@ def settings(tmp_path: Path) -> Iterator[Settings]:
             allowed_origins=["http://testserver"],
             max_file_bytes=4096,
             max_request_bytes=16384,
-            max_files_per_request=5,
         )
     finally:
         with psycopg.connect(dsn, autocommit=True) as conn:

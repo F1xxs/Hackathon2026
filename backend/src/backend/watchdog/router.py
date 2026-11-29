@@ -1,14 +1,17 @@
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Any
 
+from anyio import BrokenResourceError, ClosedResourceError
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
+from starlette.websockets import WebSocketDisconnect
 
 from backend.api.accounts import CurrentUser
-from backend.core.settings.watchdog import WatchdogSettings
+from backend.remote_connect.registry import ConnectionRegistry
 from backend.schemas.watchdog import (
     PromoteHint,
     TutorHint,
@@ -17,17 +20,21 @@ from backend.schemas.watchdog import (
 )
 from backend.watchdog.events import clear_hint_event, tutor_hint_event
 from backend.watchdog.hub import HintEventHub
+from backend.watchdog.limits import SSE_KEEPALIVE_SECONDS
 from backend.watchdog.publisher import HintPublisher
 from backend.watchdog.settings_store import WatchdogSettingsStore
 from backend.watchdog.store import WatchdogStore
 
 
+logger = logging.getLogger(__name__)
+
+
 def create_watchdog_router(
     store: WatchdogStore,
     hub: HintEventHub,
-    settings: WatchdogSettings,
     project_settings: WatchdogSettingsStore,
     publisher: HintPublisher,
+    connections: ConnectionRegistry,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/remote-connect/projects", tags=["watchdog"])
 
@@ -45,9 +52,26 @@ def create_watchdog_router(
         body: WatchdogSettingsUpdate,
         user: CurrentUser,
     ) -> WatchdogProjectSettings:
-        return await run_in_threadpool(
+        updated = await run_in_threadpool(
             project_settings.update_settings, project_id, user["id"], body
         )
+        if body.enabled is None:
+            return updated
+        connection = connections.get_for(project_id, user["id"])
+        if connection is None or connection.send_event is None:
+            return updated
+        try:
+            await connection.send_event(
+                {"type": "watchdog_status", "enabled": updated.enabled}
+            )
+        except (
+            BrokenResourceError,
+            ClosedResourceError,
+            RuntimeError,
+            WebSocketDisconnect,
+        ):
+            logger.debug("Watchdog status could not reach connected CLI", exc_info=True)
+        return updated
 
     @router.get("/{project_id}/hints", response_model=list[TutorHint])
     async def list_hints(project_id: str, user: CurrentUser) -> list[dict[str, Any]]:
@@ -78,7 +102,7 @@ def create_watchdog_router(
                         try:
                             event = await asyncio.wait_for(
                                 queue.get(),
-                                timeout=settings.watchdog_sse_keepalive_seconds,
+                                timeout=SSE_KEEPALIVE_SECONDS,
                             )
                         except TimeoutError:
                             yield ": keepalive\n\n"

@@ -11,7 +11,7 @@ IDLE_SECONDS ?= 25
 SEED_FILE ?= examples/seed.json
 SEED_INDEX_TIMEOUT_SECONDS ?= 120
 
-.PHONY: help sync run seed connect connect-watch projects logout package test test-unit test-integration lint typecheck format format-check check fix
+.PHONY: help sync run seed connect projects logout package test test-unit test-integration lint typecheck format format-check check fix
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"; print "Usage: make <target>\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -26,11 +26,8 @@ seed: ## Provision demo data and index its course materials
 	$(UV) run python -m backend.seeder "$(SEED_FILE)" \
 		--index-timeout "$(SEED_INDEX_TIMEOUT_SECONDS)"
 
-connect: ## Connect DIR read-only; browser approval is remembered
-	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)"
-
-connect-watch: ## Connect DIR and review saved changes; configure DEBOUNCE_SECONDS and IDLE_SECONDS
-	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)" --watch \
+connect: ## Connect DIR read-only; project settings control saved-file review
+	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)" \
 		--debounce-seconds "$(DEBOUNCE_SECONDS)" --idle-seconds "$(IDLE_SECONDS)"
 
 package: ## Build the Python package

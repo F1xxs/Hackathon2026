@@ -20,8 +20,13 @@ from tests.fake_client_socket import FakeClientSocket
 def test_custom_events_do_not_break_jsonrpc_classification() -> None:
     hint = json.dumps({"type": "tutor_hint"})
     candidate_event = json.dumps({"type": "code_candidate"})
+    watchdog_event = json.dumps({"type": "watchdog_status", "enabled": True})
     request = json.dumps({"jsonrpc": "2.0", "method": "tools/list", "id": 1})
     assert cli_custom_event(hint) == {"type": "tutor_hint"}
+    assert cli_custom_event(watchdog_event) == {
+        "type": "watchdog_status",
+        "enabled": True,
+    }
     assert bridge_custom_event(candidate_event) == {"type": "code_candidate"}
     assert cli_custom_event(request) is None
     assert bridge_custom_event(request) is None

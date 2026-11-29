@@ -149,7 +149,7 @@ def _wait_for_lock_wait(database) -> None:
 def test_concurrent_settings_patches_serialize_without_losing_fields(watchdog_project):
     store, owner_id, project_id = watchdog_project
     project_settings = WatchdogSettingsStore(
-        store.database, WatchdogProjectSettings()
+        store.database, WatchdogProjectSettings(enabled=True)
     )
     executor = ThreadPoolExecutor(max_workers=1)
     try:
@@ -184,7 +184,7 @@ def test_concurrent_settings_patches_serialize_without_losing_fields(watchdog_pr
 def test_disable_invalidates_generation_until_the_next_save(watchdog_project):
     store, owner_id, project_id = watchdog_project
     project_settings = WatchdogSettingsStore(
-        store.database, WatchdogProjectSettings()
+        store.database, WatchdogProjectSettings(enabled=True)
     )
     candidate = make_candidate(project_id)
     generation = store.accept_change(candidate, owner_id)
@@ -227,16 +227,14 @@ def _prepare_pipeline(store, owner_id, project_id, reviewer):
     scheduler = ReviewScheduler(settings)
     coordinator = WatchdogCoordinator(store, scheduler, settings)
     connection = RemoteConnection(
-        info=ConnectionInfo(
-            id=project_id, name="Demo", connected_at=datetime.now(UTC)
-        ),
+        info=ConnectionInfo(id=project_id, name="Demo", connected_at=datetime.now(UTC)),
         user_id=owner_id,
         session=SimpleNamespace(),
         session_id="session",
     )
     publisher = SimpleNamespace(publish=AsyncMock())
     project_settings = WatchdogSettingsStore(
-        store.database, WatchdogProjectSettings()
+        store.database, WatchdogProjectSettings(enabled=True)
     )
     pipeline = ReviewPipeline(
         store,

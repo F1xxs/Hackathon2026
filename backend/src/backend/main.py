@@ -13,6 +13,10 @@ from backend.api.accounts import router as accounts_router
 from backend.api.analytics import router as analytics_router
 from backend.api.conversations import router as conversations_router
 from backend.api.knowledge import router
+from backend.api.request_limits import (
+    MAX_MULTIPART_FORM_FIELDS,
+    MAX_UPLOAD_FILES_PER_REQUEST,
+)
 from backend.api.materials import router as materials_router
 from backend.api.materials import preview_router as material_preview_router
 from backend.api.subjects import router as subjects_router
@@ -62,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     watchdog_project_settings = WatchdogSettingsStore(
         database,
         WatchdogProjectSettings(
-            enabled=settings.watchdog_enabled,
+            enabled=False,
             triage_model=settings.watchdog_triage_model,
             cooldown_seconds=settings.watchdog_cooldown_seconds,
         ),
@@ -116,7 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="University Tutor API",
         lifespan=lifespan,
         max_body_size=settings.max_request_bytes,
-        form_limits={"max_files": settings.max_files_per_request, "max_fields": 10},
+        form_limits={
+            "max_files": MAX_UPLOAD_FILES_PER_REQUEST,
+            "max_fields": MAX_MULTIPART_FORM_FIELDS,
+        },
     )
     app.state.settings = settings
     app.state.connections = registry
@@ -261,14 +268,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(materials_router)
     app.include_router(material_preview_router)
     app.include_router(device_router)
-    app.include_router(create_router(registry))
+    app.include_router(create_router(registry, watchdog_project_settings))
     app.include_router(
         create_watchdog_router(
             watchdog_store,
             hint_hub,
-            settings,
             watchdog_project_settings,
             hint_publisher,
+            registry,
         )
     )
     app.mount("/api/remote-connect/mcp", gateway)
