@@ -1,8 +1,10 @@
 import json
 import logging
+import time
+from collections.abc import Sequence
 from itertools import batched
 from threading import Event, Thread
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from psycopg import Connection
 from psycopg.rows import DictRow
@@ -40,19 +42,56 @@ class IndexWorker:
         self.stop.set()
         self.thread.join()
 
-    def claim(self) -> dict | None:
+    def claim(self, document_ids: Sequence[UUID] | None = None) -> dict | None:
+        ids = list(document_ids) if document_ids is not None else None
         with self.database.connection() as conn:
             return conn.execute(
                 """
                 UPDATE documents SET status = 'processing', job_token = %s, updated_at = now(), error = NULL
                 WHERE id = (
-                    SELECT id FROM documents WHERE status = 'queued'
-                        OR (status = 'processing' AND updated_at < now() - interval '5 minutes')
+                    SELECT id FROM documents
+                    WHERE (status = 'queued'
+                        OR (status = 'processing' AND updated_at < now() - interval '5 minutes'))
+                        AND (%s::uuid[] IS NULL OR id = ANY(%s::uuid[]))
                     ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1
                 ) RETURNING *
             """,
-                (uuid4(),),
+                (uuid4(), ids, ids),
             ).fetchone()
+
+    def index_documents(
+        self, document_ids: Sequence[UUID], *, timeout_seconds: float = 120
+    ) -> None:
+        """Index the requested documents, allowing another worker to claim jobs."""
+        pending = set(document_ids)
+        deadline = time.monotonic() + timeout_seconds
+        while pending:
+            if document := self.claim(list(pending)):
+                self.process(document)
+                continue
+            with self.database.connection() as conn:
+                rows = conn.execute(
+                    "SELECT id,status,error FROM documents WHERE id = ANY(%s)",
+                    (list(pending),),
+                ).fetchall()
+            failed = next((row for row in rows if row["status"] == "failed"), None)
+            if failed:
+                raise RuntimeError(
+                    f"Indexing failed for document {failed['id']}: {failed['error']}"
+                )
+            ready = {row["id"] for row in rows if row["status"] == "ready"}
+            pending.difference_update(ready)
+            missing = pending.difference(row["id"] for row in rows)
+            if missing:
+                raise RuntimeError(
+                    f"Seeded documents disappeared during indexing: {sorted(missing)}"
+                )
+            if pending and time.monotonic() >= deadline:
+                raise TimeoutError(
+                    "Timed out waiting for seeded materials to finish indexing"
+                )
+            if pending:
+                time.sleep(0.2)
 
     def own_job(self, conn: Connection[DictRow], document: dict) -> None:
         row = conn.execute(

@@ -58,75 +58,109 @@ class KnowledgeService:
         results: list[UploadResult] = []
         try:
             for upload in files:
-                # Treat Windows and POSIX filenames alike; never use them as storage paths.
-                filename = (upload.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-                result = UploadResult(filename=filename)
-                results.append(result)
-                suffix = Path(filename).suffix.lower()
-                if (
-                    not filename
-                    or len(filename) > 255
-                    or any(ord(character) < 32 for character in filename)
-                    or suffix not in SUPPORTED_SUFFIXES
-                ):
-                    result.error = "Unsupported filename/type; supported: " + ", ".join(
-                        sorted(SUPPORTED_SUFFIXES)
-                    )
-                    continue
-                document_id = uuid4()
-                destination = self.settings.storage_dir / str(document_id)
-                digest = hashlib.sha256()
-                size = 0
-                try:
-                    with destination.open("xb") as output:
-                        while block := upload.file.read(1024 * 1024):
-                            size += len(block)
-                            if size > self.settings.max_file_bytes:
-                                raise ValueError(
-                                    "File exceeds the configured byte limit"
-                                )
-                            digest.update(block)
-                            output.write(block)
-                    if not size:
-                        raise ValueError("Empty files are not supported")
-                    # A document becomes visible to the worker only after the file is closed.
-                    with self.database.connection() as conn:
-                        row = conn.execute(
-                            """
-                            INSERT INTO documents (id, kind, title, collection, filename, media_type, size_bytes, sha256)
-                            VALUES (%s, 'file', %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (collection, sha256) DO NOTHING RETURNING *
-                        """,
-                            (
-                                document_id,
-                                filename,
-                                collection,
-                                filename,
-                                mimetypes.guess_type(filename)[0]
-                                or "application/octet-stream",
-                                size,
-                                digest.hexdigest(),
-                            ),
-                        ).fetchone()
-                        if row is None:
-                            row = conn.execute(
-                                "SELECT * FROM documents WHERE collection = %s AND sha256 = %s",
-                                (collection, digest.hexdigest()),
-                            ).fetchone()
-                            result.duplicate = True
-                        result.document = Document.model_validate(row)
-                    if result.duplicate:
-                        destination.unlink(missing_ok=True)
-                except ValueError as exc:
-                    destination.unlink(missing_ok=True)
-                    result.error = str(exc)
-                except Exception:
-                    destination.unlink(missing_ok=True)
-                    raise
+                results.append(self._store_upload(upload, collection))
         finally:
             for upload in files:
                 upload.file.close()
         return UploadResponse(results=results)
+
+    def upload_path(
+        self,
+        path: Path,
+        collection: str,
+        *,
+        title: str | None = None,
+    ) -> UploadResult:
+        """Queue a trusted local file through the same ingestion path as browser uploads."""
+        with path.open("rb") as source:
+            result = self._store_upload(
+                UploadFile(file=source, filename=path.name),
+                collection,
+                title=title,
+            )
+        if title and result.document is not None:
+            result.document = self._update_title(result.document.id, title)
+        return result
+
+    def _store_upload(
+        self,
+        upload: UploadFile,
+        collection: str,
+        *,
+        title: str | None = None,
+    ) -> UploadResult:
+        # Treat Windows and POSIX filenames alike; never use them as storage paths.
+        filename = (upload.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        result = UploadResult(filename=filename)
+        suffix = Path(filename).suffix.lower()
+        if (
+            not filename
+            or len(filename) > 255
+            or any(ord(character) < 32 for character in filename)
+            or suffix not in SUPPORTED_SUFFIXES
+        ):
+            result.error = "Unsupported filename/type; supported: " + ", ".join(
+                sorted(SUPPORTED_SUFFIXES)
+            )
+            return result
+        document_id = uuid4()
+        destination = self.settings.storage_dir / str(document_id)
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with destination.open("xb") as output:
+                while block := upload.file.read(1024 * 1024):
+                    size += len(block)
+                    if size > self.settings.max_file_bytes:
+                        raise ValueError("File exceeds the configured byte limit")
+                    digest.update(block)
+                    output.write(block)
+            if not size:
+                raise ValueError("Empty files are not supported")
+            # A document becomes visible to the worker only after the file is closed.
+            with self.database.connection() as conn:
+                row = conn.execute(
+                    """
+                    INSERT INTO documents (id, kind, title, collection, filename, media_type, size_bytes, sha256)
+                    VALUES (%s, 'file', %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (collection, sha256) DO NOTHING RETURNING *
+                """,
+                    (
+                        document_id,
+                        title or filename,
+                        collection,
+                        filename,
+                        mimetypes.guess_type(filename)[0] or "application/octet-stream",
+                        size,
+                        digest.hexdigest(),
+                    ),
+                ).fetchone()
+                if row is None:
+                    row = conn.execute(
+                        "SELECT * FROM documents WHERE collection = %s AND sha256 = %s",
+                        (collection, digest.hexdigest()),
+                    ).fetchone()
+                    result.duplicate = True
+                result.document = Document.model_validate(row)
+            if result.duplicate:
+                destination.unlink(missing_ok=True)
+        except ValueError as exc:
+            destination.unlink(missing_ok=True)
+            result.error = str(exc)
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+        return result
+
+    def _update_title(self, document_id: UUID, title: str) -> Document:
+        with self.database.connection() as conn:
+            row = conn.execute(
+                "UPDATE documents SET title = %s, updated_at = now() WHERE id = %s RETURNING *",
+                (title, document_id),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Document not found")
+        return Document.model_validate(row)
 
     def create_download_archive(self, document_ids: list[UUID]) -> BinaryIO:
         """Build on disk, then stream; UUID folders avoid duplicate archive filenames."""

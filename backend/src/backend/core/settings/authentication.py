@@ -11,17 +11,15 @@ class AuthenticationSettings(BaseModel):
     ]
     session_cookie_secure: bool = False
     auth_rate_limit: int = Field(default=30, ge=1)
-    create_test_teacher: bool = False
-    test_teacher_email: str = "teacher@test.local"
-    test_teacher_password: str = "TeacherPass123!"
-
-    create_test_student: bool = False
-    test_student_email: str = "student@test.local"
-    test_student_password: str = "StudentPass123!"
+    seed_teacher_password: SecretStr = SecretStr("")
+    seed_student_password: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def validate_service_keys(self) -> "AuthenticationSettings":
-        admin, agent = self.admin_api_key.get_secret_value(), self.agent_api_key.get_secret_value()
+        admin, agent = (
+            self.admin_api_key.get_secret_value(),
+            self.agent_api_key.get_secret_value(),
+        )
         if any(key and len(key) < 32 for key in (admin, agent)):
             raise ValueError("API keys must contain at least 32 characters")
         if admin and admin == agent:

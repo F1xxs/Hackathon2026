@@ -15,8 +15,9 @@ knowledge retrieval, and an optional read-only connection to a local codebase.
   LLM integration, and background indexing/analysis workers.
 - `backend/src/cli/`: the `remote-connect` program. It exposes bounded, read-only
   filesystem tools through an outbound WebSocket and the backend's MCP bridge.
-- `backend/src/backend/cli/`: trusted database provisioning commands. These are
-  separate from the local filesystem CLI, but share its Python project/tooling.
+- `backend/src/backend/seeder/`: trusted demo-data provisioning and material
+  indexing. It is separate from the local filesystem CLI but shares its Python
+  project/tooling.
 
 Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
@@ -54,16 +55,11 @@ they are not tenant permissions. Access checks belong to the account/subject API
 Background jobs survive restarts. Multiple ingestion processes must share the
 originals directory; multi-host storage is outside this prototype.
 
-For a local switch to `bge-m3` with 1024 dimensions, run
-`bash scripts/rebuild-bge-m3-index.sh` from the repository root. It backs up the
-database in `.local/backups/`, resets the derived index, and preserves accounts,
-subjects, chats, and original files. The configured embedding service must be available.
-
 ### API
 
 Use FastAPI's generated [API docs](http://localhost:8000/docs) for routes and schemas.
-The [tutor contract](backend/docs/spec.md) describes browser authentication,
-conversations, practice attempts, and teacher analytics.
+Known tutor correctness gaps and follow-up work are tracked in
+[issues.md](backend/docs/issues.md).
 
 Browser accounts use HttpOnly session cookies and CSRF protection. CLI device tokens
 are separate from browser sessions. The knowledge API uses separate admin/read
@@ -111,7 +107,7 @@ local `DATABASE_URL`. Vite's proxy is configured in
 Use npm for frontend packages and `uv add` from `backend/` for Python dependencies.
 Retain both lockfiles. Run `make -C backend help` for Python commands.
 
-### Accounts and subjects
+### Accounts, subjects, and demo data
 
 Registration creates a student. Teachers create/edit subjects, upload sources,
 and share join codes;
@@ -119,22 +115,39 @@ students enter a code to enroll. A newly created subject displays its code once.
 Teachers can extract HTML/text website sources in the editor, review the preview,
 and submit the extracted text as a study source. Fetches reject private network
 addresses, redirects, and oversized pages; pages requiring JavaScript are unsupported.
-For demo accounts and an enrolled subject, set `SEED_TEACHER_PASSWORD` and
-`SEED_STUDENT_PASSWORD` in your environment, then run from `backend/`:
 
-```sh
-uv run python -m backend.cli.seed examples/seed.json
-```
+Demo data lives in one declarative file, [seed.json](backend/examples/seed.json).
+The seeder creates or updates the accounts, course enrollment, topics, material
+records, and indexed knowledge chunks. Materials are resolved relative to the seed
+file and deduplicated by collection and content hash.
+
+For a fresh local database:
+
+1. Copy `backend/.env.example` to `backend/.env`.
+2. Set `SEED_TEACHER_PASSWORD`, `SEED_STUDENT_PASSWORD`, and the embedding provider
+   values in `backend/.env`.
+3. Run `docker compose up -d database`.
+4. Install dependencies with `make -C backend sync` and start the backend with
+   `make -C backend run`.
+5. From another terminal in the repository root, run `make -C backend seed`.
+
+The seeder indexes its materials itself, so it can also run without the backend
+process while the database and embedding provider are available.
 
 | Demo role | Email | Password source |
 | --- | --- | --- |
-| Teacher | `teacher@university.example` | `SEED_TEACHER_PASSWORD` |
-| Student | `student@university.example` | `SEED_STUDENT_PASSWORD` |
+| Teacher, Miroslav | `miroslav@university.example` | `SEED_TEACHER_PASSWORD` |
+| Student, Alex | `alex@university.example` | `SEED_STUDENT_PASSWORD` |
 
-These accounts exist only after seeding. There are no default demo passwords.
-Adapt [seed.json](backend/examples/seed.json) for other users/enrollments. Rerunning
-it updates the specified accounts and revokes their browser sessions. The seeded
-Calculus subject has no join code; create a subject in the UI to test joining by code.
+The seeded course is **Internet of Things**. Its three English lecture notes cover
+device settings and connectivity, MQTT, and the embedded web interface. The seed
+command waits until all three materials are indexed and searchable, so the configured
+embedding provider must be available. Rerunning it updates the specified accounts,
+revokes their browser sessions, and reuses already indexed material.
+
+There are no default demo passwords and startup does not create accounts. Adapt the
+JSON file for different users or enrollments and pass a custom path with
+`make -C backend seed SEED_FILE=path/to/seed.json`.
 
 ### Remote codebase connection
 
