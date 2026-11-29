@@ -102,10 +102,21 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!subject || !text || pending) return
+    if (!subject || !text || pending || messagesLoading) return
+    const submittedComposer = composerRef.current
+    const restoreFocus = event.currentTarget.contains(document.activeElement)
     if (await send(subject, text, projectId, activeChat)) {
       setSubjectDrafts(current => ({ ...current, [subject.id]: '' }))
     }
+    // Clicking Send can move focus to its button, which is disabled during the request.
+    // Restore only our own input; leave search fields and open dialogs alone.
+    requestAnimationFrame(() => {
+      if (!restoreFocus || !submittedComposer || composerRef.current !== submittedComposer ||
+          submittedComposer.readOnly || document.querySelector('dialog[open]')) return
+      if (document.activeElement === document.body || document.activeElement === submittedComposer) {
+        submittedComposer.focus({ preventScroll: true })
+      }
+    })
   }
 
   function addSubject(row: ApiSubject) {
@@ -187,7 +198,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
 
           {(error || projectError) && <p className="preview-notice" role="alert">{error || projectError}</p>}
           {pending && waitingChatId !== activeChat?.id && <p className="preview-notice" role="status">{creatingTest ? 'Creating test…' : 'Thinking…'}</p>}
-          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><div className="composer-top"><textarea ref={composerRef} id="message" name="message" rows={1} disabled={pending || messagesLoading} autoComplete="off" placeholder={hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-activities" role="group" aria-label="Study activities">{activities.map(item => <button type="button" key={item.id} className="icon-button composer-activity" aria-label={item.title} title={item.title} disabled={pending || messagesLoading} onClick={() => setActivity(item)}><Icon name={item.icon} /></button>)}</div></div><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
+          <form className="composer" onSubmit={event => void sendMessage(event)} aria-busy={pending}><label className="visually-hidden" htmlFor="message">Ask about {subject.title}</label><div className="composer-top"><textarea ref={composerRef} id="message" name="message" rows={1} readOnly={pending || messagesLoading} aria-busy={pending || messagesLoading} autoComplete="off" placeholder={pending ? 'Waiting for a reply…' : messagesLoading ? 'Loading conversation…' : hasConversation ? 'Ask a follow-up question…' : `Ask about ${subject.title}…`} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (pending || messagesLoading) return; if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /><div className="composer-activities" role="group" aria-label="Study activities">{activities.map(item => <button type="button" key={item.id} className="icon-button composer-activity" aria-label={item.title} title={item.title} disabled={pending || messagesLoading} onClick={() => setActivity(item)}><Icon name={item.icon} /></button>)}</div></div><div className="composer-controls"><ProjectSelector projects={projects} selected={projectId} pending={pending} onChange={changeProject} /><span className="subject-chip">{subject.title}</span><button className="send-button" type="submit" aria-label="Send message" disabled={!draft.trim() || pending || messagesLoading}><Icon name="arrowUp" /></button></div></form>
           <p className="composer-caption">{disconnected ? 'Project disconnected. You can keep chatting, but local files are unavailable.' : projectId ? 'The AI can read files in the selected project when needed. It cannot edit files or run commands.' : `Answers use ${subject.title} materials shared by your teacher.`}</p>
         </footer>
       </>}
