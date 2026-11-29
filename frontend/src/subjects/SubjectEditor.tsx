@@ -4,7 +4,7 @@ import { keepFocusInDialog } from '../lib/dialog'
 import { Icon } from '../Icons'
 import DeleteConfirmation from '../components/DeleteConfirmation'
 import type { Subject } from '../study-data'
-import { getJoinCode, listMaterials, previewLink, removeMaterial, saveSubject, uploadMaterials } from './api'
+import { deleteSubject, getJoinCode, listMaterials, previewLink, removeMaterial, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
 import { websiteSourceFile } from './websiteSource'
@@ -19,10 +19,11 @@ function sourceFile(title: string, content: string): File {
   return new File([content], `${title.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 100) || 'Study source'}.txt`, { type: 'text/plain' })
 }
 
-export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: {
+export default function SubjectEditor({ subject, csrfToken, onSaved, onDeleted, onClose }: {
   subject: Subject | null
   csrfToken: string
   onSaved: (subject: Subject) => void
+  onDeleted: (id: string) => void
   onClose: () => void
 }) {
   const [saved, setSaved] = useState(subject)
@@ -40,6 +41,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
   const [materialsError, setMaterialsError] = useState('')
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [sourceToDelete, setSourceToDelete] = useState<SourceFile | null>(null)
+  const [confirmSubjectDeletion, setConfirmSubjectDeletion] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -118,7 +120,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
   }
 
   function closeEditor() {
-    if (pending) return
+    if (pending || removingId) return
     // Restore the native dialog's focus before React removes its DOM node.
     dialogRef.current?.close()
     onClose()
@@ -134,6 +136,17 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
       setAttempt(current => current + 1)
       return true
     } finally { setRemovingId(null) }
+  }
+
+  async function removeSubject() {
+    if (!saved || pending || removingId) return false
+    setPending(true)
+    try {
+      await deleteSubject(saved.id, csrfToken)
+      dialogRef.current?.close()
+      onDeleted(saved.id)
+      return true
+    } finally { setPending(false) }
   }
 
   async function save(event: FormEvent) {
@@ -248,9 +261,16 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
           {!loading && !materialsError && materials.length === 0 && <p className="source-empty">No saved sources yet.</p>}
           <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{(item.status === 'failed' || item.status === 'ready') && <button type="button" className="icon-button remove-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Delete source'} ${item.filename ?? item.title}`} title="Delete source" onClick={() => setSourceToDelete(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}</li>)}</ul>
         </section>}
+        {saved && <section className="subject-delete-section" aria-labelledby="delete-subject-title">
+          <div><h3 id="delete-subject-title">Delete subject</h3><p className="editor-description">Permanently remove this subject and its data for every enrolled student.</p></div>
+          <button className="text-button subject-delete-button" type="button" disabled={pending || !!removingId} onClick={() => setConfirmSubjectDeletion(true)}>Delete subject</button>
+        </section>}
       </div>
-      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || !!removingId || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
+      <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending || !!removingId} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || !!removingId || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
     </form>
     {sourceToDelete && <DeleteConfirmation kind="source" name={sourceToDelete.filename ?? sourceToDelete.title} description="This will permanently delete this knowledge source. It will no longer be available to the tutor or students in this subject." onConfirm={() => removeSource(sourceToDelete)} onCancel={() => setSourceToDelete(null)} />}
+    {confirmSubjectDeletion && saved && <DeleteConfirmation kind="subject" name={saved.title}
+      description="This permanently deletes all materials, uploaded files, chats (including previously deleted chats), practice attempts and teacher statistics for this subject. All students will be unenrolled and the join code will stop working. User accounts and other subjects are kept."
+      onConfirm={removeSubject} onCancel={() => setConfirmSubjectDeletion(false)} />}
   </dialog>
 }

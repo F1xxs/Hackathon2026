@@ -90,6 +90,10 @@ CREATE TABLE IF NOT EXISTS teaching_insights (
     generated_at timestamptz, evidence_updated_at timestamptz,
     PRIMARY KEY(subject_id,period_from,period_to)
 );
+-- No document FK: originals still need removal after their database rows are gone.
+CREATE TABLE IF NOT EXISTS pending_file_deletions (
+    document_id uuid PRIMARY KEY
+);
 CREATE INDEX IF NOT EXISTS chats_owner ON chats(user_id,subject_id,updated_at);
 CREATE INDEX IF NOT EXISTS messages_chat ON chat_messages(chat_id,created_at,id);
 CREATE INDEX IF NOT EXISTS messages_pending ON chat_messages(analytics_status) WHERE role='user';

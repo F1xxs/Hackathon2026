@@ -142,14 +142,20 @@ def require_role(user: dict, role: str) -> None:
 
 
 def subject_access(
-    conn: Connection[DictRow], subject_id: str, user: dict, role: str | None = None
+    conn: Connection[DictRow],
+    subject_id: str,
+    user: dict,
+    role: str | None = None,
+    *,
+    lock: bool = False,
 ) -> dict:
     if role:
         require_role(user, role)
     row = conn.execute(
         """SELECT s.* FROM subjects s WHERE id=%s AND
         ((%s='teacher' AND teacher_id=%s) OR (%s='student' AND EXISTS
-        (SELECT 1 FROM memberships WHERE subject_id=s.id AND user_id=%s)))""",
+        (SELECT 1 FROM memberships WHERE subject_id=s.id AND user_id=%s)))"""
+        + (" FOR KEY SHARE OF s" if lock else ""),
         (subject_id, user["role"], user["id"], user["role"], user["id"]),
     ).fetchone()
     if not row:
