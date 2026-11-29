@@ -214,3 +214,61 @@ def test_chat_pagination_rejects_invalid_and_wrong_scope_cursors(client):
         == 422
     )
     assert client.get("/api/subjects", params={"cursor": "garbage"}).status_code == 422
+
+
+def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
+    client, monkeypatch
+):
+    from backend.core.helpers import generation_lock
+    from tests.helpers import material_question
+
+    user = login_as(client)
+    enroll(client, user)
+    cid = chat(client)
+    kept = chat(client)
+    material_question(client)
+    monkeypatch.setattr(
+        LLM, "complete", lambda *args: TutorReply(content="Keep practising.", questions=[], teacher_question_ids=[])
+    )
+    test = client.post(
+        f"/api/chats/{cid}/tests", json={"client_request_id": "delete-practice"}
+    )
+    assert test.status_code == 201, test.text
+    test_id = test.json()["test_id"]
+    attempt = client.post(
+        f"/api/chats/{cid}/tests/{test_id}/attempts",
+        json={
+            "client_attempt_id": "delete-attempt",
+            "answer": {"selected_option_id": "b"},
+        },
+    )
+    assert attempt.status_code == 201, attempt.text
+    url = f"/api/chats/{cid}"
+    csrf = client.headers.pop("X-CSRF-Token")
+    assert client.delete(url).status_code == 403
+    client.headers["X-CSRF-Token"] = csrf
+    login_as(client, "other@example.edu")
+    assert client.delete(url).status_code == 404
+    login_as(client)
+    with generation_lock(client.app.state.knowledge.database, "chat:" + cid):
+        assert client.delete(url).status_code == 409
+    assert client.delete(url).status_code == 204
+    assert [
+        row["id"] for row in client.get("/api/subjects/sub_math/chats").json()["items"]
+    ] == [kept]
+    assert client.get(f"{url}/messages").status_code == 404
+    assert client.get(f"{url}/tests/{test_id}").status_code == 404
+    assert client.delete(url).status_code == 404
+    with client.app.state.knowledge.database.connection() as conn:
+        assert (
+            conn.execute(
+                "SELECT 1 FROM chat_messages WHERE chat_id=%s", (cid,)
+            ).fetchone()
+            is None
+        )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM test_attempts WHERE test_id=%s", (test_id,)
+            ).fetchone()
+            is None
+        )

@@ -23,14 +23,19 @@ Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
 saved project; chat can continue without filesystem access while it is offline.
 Teachers can manage subjects/materials and open analytics from the sidebar.
-The subject editor can remove failed sources using ×. Refresh reloads processing
+The subject editor can delete ready or failed sources using ×. Refresh reloads processing
 statuses; it does not retry a failed indexing job.
-Students and teachers can chat within their own subjects. Chat pins are currently
+Students and teachers can chat within their own subjects and delete their chats
+from the sidebar. Both deletions require confirmation in a styled dialog. Chat pins are currently
 kept in workspace memory and reset on reload.
-Replies and grading feedback support Markdown. New messages appear immediately,
+Replies and grading feedback support Markdown. Tutor feedback on an answer stays
+inside its practice question panel instead of adding a chat message.
+New messages appear immediately,
 with a typing indicator and a short reply entrance animation; reduced motion is
 respected. Subject links open a subject, and separate controls fold its chat list.
 The sidebar keeps its slim scrollbar and the conversation keeps its own scrolling.
+Study actions fill an editable prompt in the composer; generation starts when you send it.
+Progress appears only in the requesting conversation.
 
 Selecting a different connected project starts a new conversation. An existing chat
 can attach a project or remove its project through the selector, and older disconnected
@@ -68,7 +73,7 @@ service keys; never expose those keys in the frontend.
 
 The tutor uses enrolled subjects, saved conversation history, and relevant teacher
 materials. Practice first looks for complete exercises in retrieved teacher passages,
-preserves their source, and avoids repeating an exercise in the same chat. It generates
+preserves their source, and avoids repeating recent exercises across your chats in that subject. It generates
 new questions when no suitable exercise is retrieved; material-only requests stay strict. It chooses when to inspect an attached project. Raw tool results are not
 saved in chat history, but saved answers may quote code. Relevant file contents are
 sent to the configured LLM provider. Model calls, tool calls, time, and context are

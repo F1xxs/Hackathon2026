@@ -33,7 +33,7 @@ from backend.schemas.tutor import (
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
-from backend.services.practice_questions import save_question, teacher_questions, chat_questions
+from backend.services.practice_questions import save_question, teacher_questions, chat_questions, previous_questions
 from backend.schemas.llm import Grade
 
 logger = logging.getLogger(__name__)
@@ -215,6 +215,7 @@ def context(
         "materials": material,
         "passages": passages,
         "topics": topics,
+        "previous_questions": previous_questions(conn, chat),
     }
 
 
@@ -339,11 +340,11 @@ def react_to_attempt(
     knowledge: KnowledgeService,
     question: dict,
     attempt: dict,
-) -> None:
-    """Lets the tutor (in its configured persona) respond in the chat to the
-    student's own answer and whether it was correct — not just the bare
-    grading record. Best-effort: a failure here never fails the attempt
-    submission itself, since grading already succeeded."""
+) -> dict:
+    """Save the tutor's response in the question panel's persisted feedback.
+
+    A failed tutor call preserves the completed grade and its original feedback.
+    """
     try:
         payload = context(conn, chat, knowledge)
         payload["answer_check"] = {
@@ -353,15 +354,14 @@ def react_to_attempt(
             "feedback": attempt["feedback"],
         }
         reply = llm.complete("tutor", payload)
-        conn.execute(
-            "INSERT INTO chat_messages(id,chat_id,role,content,analytics_status) VALUES (%s,%s,'assistant',%s,'completed')",
-            (uid("msg"), chat["id"], reply.content),
-        )
-        conn.execute(
-            "UPDATE chats SET updated_at=clock_timestamp() WHERE id=%s", (chat["id"],)
-        )
+        updated = conn.execute(
+            "UPDATE test_attempts SET feedback=%s WHERE id=%s RETURNING *",
+            (reply.content, attempt["id"]),
+        ).fetchone()
+        assert updated is not None
+        return updated
     except (ApiError, ValidationError, EmbeddingError):
-        pass
+        return attempt
 
 
 @router.post("/subjects/{subject_id}/chats", status_code=201, response_model=Chat)
@@ -430,6 +430,23 @@ def list_chats(
             (subject_id, user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "chats:" + subject_id + ":" + user["id"])
+
+
+@router.delete("/chats/{chat_id}", status_code=204)
+def delete_chat(chat_id: str, request: Request, user: CurrentUser) -> Response:
+    db = database(request)
+    with db.connection() as conn:
+        owned_chat(conn, chat_id, user)
+    with generation_lock(db, "chat:" + chat_id) as conn:
+        owned_chat(conn, chat_id, user)
+        conn.execute(
+            "DELETE FROM test_attempts WHERE test_id IN (SELECT id FROM test_presentations WHERE chat_id=%s)",
+            (chat_id,),
+        )
+        conn.execute("DELETE FROM test_presentations WHERE chat_id=%s", (chat_id,))
+        conn.execute("DELETE FROM chats WHERE id=%s", (chat_id,))
+        conn.commit()
+    return Response(status_code=204)
 
 
 @router.get("/chats/{chat_id}/messages", response_model=Page[Message])
@@ -520,7 +537,7 @@ def send_message(
                     generated = request.app.state.llm.complete("tutor", payload)
                 request.app.state.project_context.update(conn, chat, user["id"])
                 tests = []
-                for question in chat_questions(conn, chat, generated, candidates):
+                for question in chat_questions(conn, chat, generated, candidates, payload["previous_questions"]):
                     tests.append(present(conn, chat, question, {}, None))
                 primary_test = tests[0] if tests else None
                 reply = conn.execute(
@@ -783,7 +800,7 @@ def submit_attempt(
         row = grade_attempt(conn, request.app.state.llm, question, row)
         conn.commit()
         if row["grading_status"] == "completed":
-            react_to_attempt(
+            row = react_to_attempt(
                 conn,
                 chat,
                 request.app.state.llm,

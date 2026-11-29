@@ -1,3 +1,5 @@
+import pytest
+
 from backend.schemas.llm import GeneratedQuestion, Grade, TutorReply
 from backend.services.llm import LLM
 from tests.helpers import chat, enroll, login_as, material_question
@@ -58,7 +60,16 @@ def test_material_questions_free_text_failed_grading_and_cross_chat_attempts(
 
     monkeypatch.setattr(LLM, "complete", complete)
     cid2 = chat(client)
-    tid2 = client.post(f"/api/chats/{cid2}/tests", json=body).json()["test_id"]
+    assert client.post(f"/api/chats/{cid2}/tests", json=body).status_code == 404
+    # Historical presentations may still share a question across chats.
+    tid2 = "test_historical"
+    with client.app.state.knowledge.database.connection() as conn:
+        conn.execute(
+            """INSERT INTO test_presentations(id,chat_id,question_id,question_version,request)
+            SELECT %s,%s,question_id,question_version,'{}'::jsonb
+            FROM test_presentations WHERE id=%s""",
+            (tid2, cid2, tid),
+        )
     second = client.post(f"/api/chats/{cid2}/tests/{tid2}/attempts", json=answer)
     assert second.json()["attempt_number"] == 2
     assert second.json()["result"] == "correct"
@@ -204,3 +215,93 @@ def test_practice_question_follows_free_text_request(client, monkeypatch):
     plain = client.post(url, json={"client_request_id": "plain1"})
     assert plain.status_code == 201, plain.text
     assert "student_request" not in payloads[-1]
+
+
+@pytest.mark.parametrize("free_text", [False, True])
+@pytest.mark.parametrize("result", ["correct", "incorrect"])
+def test_tutor_feedback_stays_with_attempt_without_new_chat_messages(
+    client, monkeypatch, free_text, result
+):
+    enroll(client, login_as(client))
+    cid = chat(client)
+    material_question(client, free_text)
+    calls = []
+    feedback = (
+        "**Good reasoning.** The power rule gives 2x."
+        if result == "correct"
+        else "**Look again.** Multiply by the exponent and subtract one from it."
+    )
+
+    def complete(self, task, payload):
+        calls.append(task)
+        if task == "grade":
+            return Grade(result=result, feedback="Initial grading explanation.")
+        assert task == "tutor"
+        assert payload["answer_check"]["result"] == result
+        assert payload["answer_check"]["student_answer"] == (
+            "2x" if result == "correct" else "x"
+        )
+        return tutor_reply(feedback)
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    base = f"/api/chats/{cid}"
+    test = client.post(
+        f"{base}/tests",
+        json={"client_request_id": "feedback", "source_preference": "course_material"},
+    )
+    assert test.status_code == 201, test.text
+    tid = test.json()["test_id"]
+    before = client.get(f"{base}/messages").json()["items"]
+    value = "2x" if result == "correct" else "x"
+    answer = (
+        {"text": value}
+        if free_text
+        else {"selected_option_id": "b" if result == "correct" else "a"}
+    )
+    body = {"client_attempt_id": "feedback-answer", "answer": answer}
+    response = client.post(f"{base}/tests/{tid}/attempts", json=body)
+    assert response.status_code == 201, response.text
+    assert response.json()["result"] == result
+    assert response.json()["feedback"] == feedback
+    assert (
+        client.get(f"{base}/tests/{tid}").json()["attempts"][-1]["feedback"] == feedback
+    )
+    assert client.get(f"{base}/messages").json()["items"] == before
+    replay = client.post(f"{base}/tests/{tid}/attempts", json=body)
+    assert replay.status_code == 200
+    assert replay.json()["feedback"] == feedback
+    assert calls == (["grade", "tutor"] if free_text else ["tutor"])
+
+
+def test_tutor_failure_preserves_grade_feedback_without_new_chat_messages(
+    client, monkeypatch
+):
+    from backend.core.helpers import ApiError
+
+    enroll(client, login_as(client))
+    cid = chat(client)
+    material_question(client)
+    base = f"/api/chats/{cid}"
+    test = client.post(
+        f"{base}/tests",
+        json={"client_request_id": "fallback", "source_preference": "course_material"},
+    )
+    tid = test.json()["test_id"]
+    before = client.get(f"{base}/messages").json()["items"]
+
+    def fail(*args):
+        raise ApiError(502, "llm_unavailable", "Unavailable")
+
+    monkeypatch.setattr(LLM, "complete", fail)
+    response = client.post(
+        f"{base}/tests/{tid}/attempts",
+        json={
+            "client_attempt_id": "fallback-answer",
+            "answer": {"selected_option_id": "a"},
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["grading_status"] == "completed"
+    assert response.json()["result"] == "incorrect"
+    assert response.json()["feedback"]
+    assert client.get(f"{base}/messages").json()["items"] == before

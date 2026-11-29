@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { keepFocusInDialog } from '../lib/dialog'
 import { Icon } from '../Icons'
+import DeleteConfirmation from '../components/DeleteConfirmation'
 import type { Subject } from '../study-data'
-import { getJoinCode, listMaterials, previewLink, removeFailedMaterial, saveSubject, uploadMaterials } from './api'
+import { getJoinCode, listMaterials, previewLink, removeMaterial, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
 
@@ -36,7 +37,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
   const [loading, setLoading] = useState(!!subject)
   const [materialsError, setMaterialsError] = useState('')
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const [removeError, setRemoveError] = useState<{ id: string; message: string } | null>(null)
+  const [sourceToDelete, setSourceToDelete] = useState<SourceFile | null>(null)
   const [attempt, setAttempt] = useState(0)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -122,16 +123,14 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
   }
 
   async function removeSource(item: SourceFile) {
-    if (!saved || pending || removingId || loading || item.status !== 'failed') return
+    if (!saved || pending || removingId || loading || (item.status !== 'failed' && item.status !== 'ready')) return false
     setRemovingId(item.id)
-    setRemoveError(null)
     try {
-      await removeFailedMaterial(saved.id, item.id, csrfToken)
+      await removeMaterial(saved.id, item.id, csrfToken)
       setMaterials(current => current.filter(source => source.id !== item.id))
       // Cancel any stale list request and reload the authoritative source list.
       setAttempt(current => current + 1)
-    } catch (caught) {
-      setRemoveError({ id: item.id, message: caught instanceof Error ? caught.message : 'Unable to remove this source. Please try again.' })
+      return true
     } finally { setRemovingId(null) }
   }
 
@@ -194,7 +193,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     <form className="subject-editor-form" onSubmit={save} onChange={() => { setNotice(''); setError('') }}>
       <header className="subject-editor-header">
         <div><h2 id="subject-editor-title">{subject ? 'Edit subject' : 'Create a subject'}</h2><p className="editor-description">Add source content to the subject’s knowledge base.</p></div>
-        <button className="text-button" type="button" disabled={pending} onClick={closeEditor}>Close</button>
+        <button className="icon-button dialog-close" type="button" aria-label="Close subject editor" disabled={pending || !!removingId} onClick={closeEditor}><span aria-hidden="true">×</span></button>
       </header>
       <div className="subject-editor-content">
         {error && <p className="editor-error editor-feedback" role="alert">{error}</p>}
@@ -245,10 +244,11 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
           {loading && materials.length === 0 && <p role="status">Loading sources…</p>}
           {materialsError && <p className="editor-error" role="alert">{materialsError}</p>}
           {!loading && !materialsError && materials.length === 0 && <p className="source-empty">No saved sources yet.</p>}
-          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}{removeError?.id === item.id && <p className="editor-error" role="alert">{removeError.message}</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{item.status === 'failed' && <button type="button" className="icon-button remove-failed-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Remove failed source'} ${item.filename ?? item.title}`} title="Remove failed source" onClick={() => void removeSource(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}</li>)}</ul>
+          <ul className="source-list">{materials.map(item => <li key={item.id}><Icon name="fileChoice" /><div><strong>{item.filename ?? item.title}</strong>{item.kind === 'link' && <small>Link metadata only — page content has not been imported.</small>}{item.error && <p className="editor-error">Processing failed. This source is saved but is not available to the tutor yet.</p>}</div><span className={`source-status ${item.status}`}>{item.kind === 'link' ? 'Not imported' : ({ ready: 'Ready', queued: 'Queued', processing: 'Processing', failed: 'Failed' })[item.status]}</span>{(item.status === 'failed' || item.status === 'ready') && <button type="button" className="icon-button remove-source" disabled={pending || loading || !!removingId} aria-label={`${removingId === item.id ? 'Removing' : 'Delete source'} ${item.filename ?? item.title}`} title="Delete source" onClick={() => setSourceToDelete(item)}><span aria-hidden="true">{removingId === item.id ? '…' : '×'}</span></button>}</li>)}</ul>
         </section>}
       </div>
       <footer className="subject-editor-footer"><p className="editor-description">{dirty ? 'Changes are saved only when you submit.' : 'All changes saved.'}</p><div><button className="text-button" type="button" disabled={pending} onClick={closeEditor}>{notice && !dirty ? 'Done' : 'Cancel'}</button><button className="primary-button" type="submit" disabled={pending || checkingLinks || !!removingId || (!!saved && !dirty)}>{pending ? 'Saving…' : saved ? 'Save changes' : 'Create subject'}</button></div></footer>
     </form>
+    {sourceToDelete && <DeleteConfirmation kind="source" name={sourceToDelete.filename ?? sourceToDelete.title} description="This will permanently delete this knowledge source. It will no longer be available to the tutor or students in this subject." onConfirm={() => removeSource(sourceToDelete)} onCancel={() => setSourceToDelete(null)} />}
   </dialog>
 }

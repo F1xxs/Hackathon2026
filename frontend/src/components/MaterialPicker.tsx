@@ -33,7 +33,7 @@ export default function MaterialPicker({ subject, activity, onChoose, onRequest,
   const ready = files.filter(file => file.status === 'ready' && file.kind !== 'link')
   return <dialog ref={dialogRef} className="material-dialog" aria-labelledby="material-question" onKeyDown={keepFocusInDialog} onClose={() => { if (!dialogRef.current?.open) onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="material-panel">
-      <div className="dialog-top"><p><strong>{browse ? 'Teacher materials' : activity.title}</strong><span>/ {subject.title}</span></p><button className="text-button" onClick={onClose}>Cancel</button></div>
+      <div className="dialog-top"><p><strong>{browse ? 'Teacher materials' : activity.title}</strong><span>/ {subject.title}</span></p><button type="button" className="icon-button dialog-close" aria-label="Close materials" onClick={onClose}><span aria-hidden="true">×</span></button></div>
       <h2 id="material-question">{browse ? `${subject.title} materials` : activity.question}</h2>
       {!browse && onRequest && <form className="material-request" onSubmit={event => { event.preventDefault(); const text = request.trim(); if (text) onRequest(text) }}>
         <label htmlFor="material-request-input">Describe it in your own words</label>
