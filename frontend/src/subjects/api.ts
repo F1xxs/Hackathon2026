@@ -62,6 +62,10 @@ export async function saveSubject(id: string | undefined, name: string, csrfToke
   return { id: item.id, title: item.name, description: `Materials shared by ${item.teacher.display_name}`, icon: 'book', ...('join_code' in item ? { joinCode: String(item.join_code) } : {}) }
 }
 
+export function deleteSubject(id: string, csrfToken: string): Promise<void> {
+  return apiRequest(`/api/subjects/${encodeURIComponent(id)}`, { method: 'DELETE', csrfToken })
+}
+
 export async function listMaterials(subjectId: string, signal?: AbortSignal): Promise<SourceFile[]> {
   const files: SourceFile[] = []
   let cursor: string | null = null

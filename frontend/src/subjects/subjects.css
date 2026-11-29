@@ -1,3 +1,6 @@
+.subject-delete-section { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-top: 20px; margin-top: 24px; border-top: 1px solid var(--color-border); }
+.subject-delete-section h3 { margin: 0 0 8px; }
+.subject-delete-button { min-height: 44px; color: var(--color-error); }
 .analytics-link { margin-bottom: 10px; gap: 10px; }
 .sidebar .analytics-link.is-active, .sidebar .new-chat-link.is-active { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface)); color: var(--color-text); font-weight: 600; }
 .sidebar :is(.analytics-link, .new-chat-link).is-active:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 28%, var(--color-surface)); }
