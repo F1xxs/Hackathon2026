@@ -17,7 +17,7 @@ from backend.schemas.knowledge import (
     LinkResult,
     UploadResponse,
 )
-from backend.services.extraction import LinkFetchError
+from backend.services.extraction import MAX_EXTRACTED_TEXT_CHARS, LinkFetchError
 from backend.services.website_import import fetch_website
 from backend.services.knowledge import KnowledgeService
 
@@ -39,10 +39,8 @@ def preview_link(
         content = content.replace("\x00", "").strip()
         if not content:
             raise LinkFetchError("No readable text was extracted from this page.")
-        if len(content) > request.app.state.settings.max_text_chars:
-            raise LinkFetchError(
-                "Extracted text exceeds the configured character limit."
-            )
+        if len(content) > MAX_EXTRACTED_TEXT_CHARS:
+            raise LinkFetchError("Extracted text exceeds the maximum character limit.")
     except LinkFetchError as exc:
         return LinkPreviewFailure(message=str(exc))
     return LinkPreviewSuccess(

@@ -7,9 +7,11 @@ PYTHON_PATHS := src tests
 DIR ?= .
 BACKEND_URL ?= http://127.0.0.1:8000
 DEBOUNCE_SECONDS ?= 3
-IDLE_SECONDS ?= 25
+IDLE_SECONDS ?= 5
+SEED_FILE ?= examples/seed.json
+SEED_INDEX_TIMEOUT_SECONDS ?= 120
 
-.PHONY: help sync run connect connect-watch projects logout package test test-unit test-integration lint typecheck format format-check check fix
+.PHONY: help sync run seed connect projects logout package test test-unit test-integration lint typecheck format format-check check fix
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"; print "Usage: make <target>\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -20,11 +22,12 @@ sync: ## Install locked runtime and development dependencies
 run: ## Run the backend with auto-reload
 	$(UV) run uvicorn backend.main:app --reload
 
-connect: ## Connect DIR read-only; browser approval is remembered
-	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)"
+seed: ## Provision demo data and index its course materials
+	$(UV) run python -m backend.seeder "$(SEED_FILE)" \
+		--index-timeout "$(SEED_INDEX_TIMEOUT_SECONDS)"
 
-connect-watch: ## Connect DIR and review saved changes; configure DEBOUNCE_SECONDS and IDLE_SECONDS
-	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)" --watch \
+connect: ## Connect DIR read-only; project settings control saved-file review
+	$(UV) run remote-connect "$(DIR)" --backend "$(BACKEND_URL)" \
 		--debounce-seconds "$(DEBOUNCE_SECONDS)" --idle-seconds "$(IDLE_SECONDS)"
 
 package: ## Build the Python package

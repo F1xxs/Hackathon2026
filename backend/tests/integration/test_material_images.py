@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from backend.schemas.llm import ExtractedQuestions, TutorReply
 from backend.services.llm import LLM
 from tests.helpers import chat, enroll, login_as
 
@@ -63,20 +64,23 @@ def test_question_image_is_validated_and_survives_history_reload(client, monkeyp
 
     def complete(self, task, payload):
         if task == "extract_questions":
-            return {"questions": []}
+            return ExtractedQuestions(questions=[])
         assert payload["source_images"][0]["url"] == url
-        return {
-            "content": "Consider the message flow.",
-            "questions": [
-                {
-                    "topic_id": "topic_derivatives",
-                    "question_text": "In the illustrated flow, what routes messages from publishers to subscribers?",
-                    "answer_type": "free_text",
-                    "rubric": "The broker routes messages.",
-                    "image_urls": [url, "https://example.com/invented.png"],
-                }
-            ],
-        }
+        return TutorReply.model_validate(
+            {
+                "teacher_question_ids": [],
+                "content": "Consider the message flow.",
+                "questions": [
+                    {
+                        "topic_id": "topic_derivatives",
+                        "question_text": "In the illustrated flow, what routes messages from publishers to subscribers?",
+                        "answer_type": "free_text",
+                        "rubric": "The broker routes messages.",
+                        "image_urls": [url, "https://example.com/invented.png"],
+                    }
+                ],
+            }
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     response = client.post(

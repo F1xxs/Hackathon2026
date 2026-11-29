@@ -3,14 +3,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class Option(BaseModel):
+class LLMOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class Option(LLMOutput):
     id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=2000)
 
 
-class GeneratedQuestion(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class GeneratedQuestion(LLMOutput):
     topic_id: str
     question_text: str = Field(min_length=1, max_length=5000)
     answer_type: Literal["single_choice", "free_text"]
@@ -31,29 +33,37 @@ class GeneratedQuestion(BaseModel):
         return self
 
 
-class TutorReply(BaseModel):
-    teacher_question_ids: list[str] = Field(default_factory=list)
+class TutorReply(LLMOutput):
+    teacher_question_ids: list[str]
     content: str = Field(min_length=1, max_length=20000)
-    questions: list[GeneratedQuestion] = Field(default_factory=list)
+    questions: list[GeneratedQuestion]
 
 
-class Grade(BaseModel):
+class ExtractedQuestion(GeneratedQuestion):
+    source_chunk_id: str = Field(min_length=1, max_length=100)
+
+
+class ExtractedQuestions(LLMOutput):
+    questions: list[ExtractedQuestion]
+
+
+class Grade(LLMOutput):
     result: Literal["correct", "incorrect", "partially_correct"]
     feedback: str = Field(min_length=1, max_length=5000)
 
 
-class Classification(BaseModel):
+class Classification(LLMOutput):
     topic_name: str | None = Field(default=None, max_length=150)
     representative_question: str | None = Field(default=None, max_length=500)
 
 
-class InsightItem(BaseModel):
+class InsightItem(LLMOutput):
     topic_id: str
     observation: str = Field(min_length=1, max_length=2000)
     suggested_action: str | None = Field(default=None, max_length=2000)
 
 
-class InsightText(BaseModel):
+class InsightText(LLMOutput):
     summary: str = Field(min_length=1, max_length=5000)
     topics_needing_attention: list[InsightItem] = Field(
         default_factory=list, max_length=20

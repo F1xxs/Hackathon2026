@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from backend.schemas.llm import TutorReply
-from backend.services.practice_questions import ExtractedQuestions, chat_questions
+from backend.schemas.llm import ExtractedQuestions, TutorReply
+from backend.services.practice_questions import chat_questions
 
 
 def question(index):
@@ -22,6 +22,7 @@ def test_all_generated_questions_are_saved(count, monkeypatch):
     reply = TutorReply.model_validate(
         {
             "content": "Try these exercises.",
+            "teacher_question_ids": [],
             "questions": [question(i) for i in range(count)],
         }
     )
@@ -67,6 +68,7 @@ def test_matching_teacher_exercises_do_not_truncate_large_requests(monkeypatch):
         {
             "content": "Here are fifteen exercises.",
             "questions": [question(i) for i in range(15)],
+            "teacher_question_ids": [],
         }
     )
 
@@ -93,7 +95,7 @@ def test_shared_topic_does_not_replace_requested_question(monkeypatch):
     monkeypatch.setattr("backend.services.practice_questions.save_question", save)
     candidate = {"id": "unrelated", "topic_id": "topic_math", "public": question(20)}
     reply = TutorReply.model_validate(
-        {"content": "Try this.", "questions": [question(1)]}
+        {"content": "Try this.", "questions": [question(1)], "teacher_question_ids": []}
     )
 
     selected = chat_questions(Mock(), {"subject_id": "math"}, reply, [candidate])
@@ -108,6 +110,7 @@ def test_repeated_and_template_questions_are_not_presented(monkeypatch):
     reply = TutorReply.model_validate(
         {
             "content": "Try these.",
+            "teacher_question_ids": [],
             "questions": [
                 question(0),
                 question(1),
@@ -136,6 +139,7 @@ def test_generated_question_keeps_only_available_source_images(monkeypatch):
     reply = TutorReply.model_validate(
         {
             "content": "Use the illustration.",
+            "teacher_question_ids": [],
             "questions": [
                 {
                     **question(1),

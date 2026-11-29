@@ -15,8 +15,9 @@ knowledge retrieval, and an optional read-only connection to a local codebase.
   LLM integration, and background indexing/analysis workers.
 - `backend/src/cli/`: the `remote-connect` program. It exposes bounded, read-only
   filesystem tools through an outbound WebSocket and the backend's MCP bridge.
-- `backend/src/backend/cli/`: trusted database provisioning commands. These are
-  separate from the local filesystem CLI, but share its Python project/tooling.
+- `backend/src/backend/seeder/`: trusted demo-data provisioning and material
+  indexing. It is separate from the local filesystem CLI but shares its Python
+  project/tooling.
 
 Chat history and project identities persist in PostgreSQL. Live MCP connections
 require **one backend worker**. Restarting the CLI or backend reconnects the same
@@ -43,8 +44,9 @@ DOCX embedded images, or supported raster images on retrieved PDF pages. Vector-
 PDF figures and unsupported image encodings are not extracted. No external image
 generation provider is required; generated visuals are structured process diagrams.
 
-Selecting a different project starts a new conversation. Older disconnected chats
-can be explicitly reconnected through the project selector, preserving messages.
+Selecting a different connected project starts a new conversation. An existing chat
+can attach a project or remove its project through the selector, and older disconnected
+chats can be explicitly reconnected while preserving messages.
 
 Backend responsibilities follow the directory names: `api/` for HTTP handling,
 `schemas/` for data contracts, `services/` for behavior, and `workers/` for jobs.
@@ -66,16 +68,11 @@ they are not tenant permissions. Access checks belong to the account/subject API
 Background jobs survive restarts. Multiple ingestion processes must share the
 originals directory; multi-host storage is outside this prototype.
 
-For a local switch to `bge-m3` with 1024 dimensions, run
-`bash scripts/rebuild-bge-m3-index.sh` from the repository root. It backs up the
-database in `.local/backups/`, resets the derived index, and preserves accounts,
-subjects, chats, and original files. The configured embedding service must be available.
-
 ### API
 
 Use FastAPI's generated [API docs](http://localhost:8000/docs) for routes and schemas.
-The [tutor contract](backend/docs/spec.md) describes browser authentication,
-conversations, practice attempts, and teacher analytics.
+Known tutor correctness gaps and follow-up work are tracked in
+[issues.md](backend/docs/issues.md).
 
 Browser accounts use HttpOnly session cookies and CSRF protection. CLI device tokens
 are separate from browser sessions. The knowledge API uses separate admin/read
@@ -123,7 +120,7 @@ local `DATABASE_URL`. Vite's proxy is configured in
 Use npm for frontend packages and `uv add` from `backend/` for Python dependencies.
 Retain both lockfiles. Run `make -C backend help` for Python commands.
 
-### Accounts and subjects
+### Accounts, subjects, and demo data
 
 Registration creates a student. Teachers create/edit subjects, upload sources,
 and share join codes;
@@ -135,22 +132,39 @@ text in the saved HTML source, so they remain available to retrieval and the tut
 existing image flow. Image failures leave the main text available and appear in the preview.
 Fetches reject private network addresses, redirects, unsupported image formats and
 oversized responses; pages and images requiring JavaScript or login are unsupported.
-For demo accounts and an enrolled subject, set `SEED_TEACHER_PASSWORD` and
-`SEED_STUDENT_PASSWORD` in your environment, then run from `backend/`:
 
-```sh
-uv run python -m backend.cli.seed examples/seed.json
-```
+Demo data lives in one declarative file, [seed.json](backend/examples/seed.json).
+The seeder creates or updates the accounts, course enrollment, topics, material
+records, and indexed knowledge chunks. Materials are resolved relative to the seed
+file and deduplicated by collection and content hash.
+
+For a fresh local database:
+
+1. Copy `backend/.env.example` to `backend/.env`.
+2. Set `SEED_TEACHER_PASSWORD`, `SEED_STUDENT_PASSWORD`, and the embedding provider
+   values in `backend/.env`.
+3. Run `docker compose up -d database`.
+4. Install dependencies with `make -C backend sync` and start the backend with
+   `make -C backend run`.
+5. From another terminal in the repository root, run `make -C backend seed`.
+
+The seeder indexes its materials itself, so it can also run without the backend
+process while the database and embedding provider are available.
 
 | Demo role | Email | Password source |
 | --- | --- | --- |
-| Teacher | `teacher@university.example` | `SEED_TEACHER_PASSWORD` |
-| Student | `student@university.example` | `SEED_STUDENT_PASSWORD` |
+| Teacher, Miroslav | `teacher@example.com` | `SEED_TEACHER_PASSWORD` |
+| Student, Alex | `student@example.com` | `SEED_STUDENT_PASSWORD` |
 
-These accounts exist only after seeding. There are no default demo passwords.
-Adapt [seed.json](backend/examples/seed.json) for other users/enrollments. Rerunning
-it updates the specified accounts and revokes their browser sessions. The seeded
-Calculus subject has no join code; create a subject in the UI to test joining by code.
+The seeded course is **Internet of Things**. Its three English lecture notes cover
+device settings and connectivity, MQTT, and the embedded web interface. The seed
+command waits until all three materials are indexed and searchable, so the configured
+embedding provider must be available. Rerunning it updates the specified accounts,
+revokes their browser sessions, and reuses already indexed material.
+
+There are no default demo passwords and startup does not create accounts. Adapt the
+JSON file for different users or enrollments and pass a custom path with
+`make -C backend seed SEED_FILE=path/to/seed.json`.
 
 ### Remote codebase connection
 
@@ -178,23 +192,21 @@ Mock tokens and knowledge-service keys are not accepted. No local listening port
 needed. All files within the selected root are in scope; symlinks are blocked and
 reads/searches are bounded. The CLI supports macOS and Linux.
 
-To also review saved code changes in the background, run from the repository root:
-
-```sh
-make -C backend connect-watch DIR=/absolute/path/to/project
-```
-
+The same connection can review saved code changes. Enable **Review saved code
+changes** in the selected project's **Review settings** panel. The backend sends the
+setting to the connected CLI, which starts or stops watching without a reconnect.
 Override `DEBOUNCE_SECONDS` and `IDLE_SECONDS` for faster manual testing:
 
 ```sh
-make -C backend connect-watch DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SECONDS=5
+make -C backend connect DIR=/absolute/path/to/project DEBOUNCE_SECONDS=1 IDLE_SECONDS=5
 ```
 
-Watching is opt-in. The CLI snapshots supported code files, groups saves with a
-3-second trailing debounce, and submits meaningful changes after 25 seconds of
-inactivity. `--debounce-seconds` and `--idle-seconds` adjust those timings. This is
-an idle heuristic, not function completion detection; unsaved IDE edits are not
-visible. Tree-sitter function tracking is deferred.
+Watching is off for each new project until that toggle is enabled. The CLI then
+snapshots supported code files and submits meaningful changes after 5 seconds of
+inactivity. `--debounce-seconds` and
+`--idle-seconds` adjust those timings. This is an idle heuristic, not function
+completion detection; unsaved IDE edits are not visible. Tree-sitter function
+tracking is deferred.
 
 The backend triages candidates and verifies suspected bugs with read-only project
 tools before publishing a hint. Review runs outside the chat history. Hints appear
@@ -219,21 +231,11 @@ for that revision; a later saved change allows a fresh review.
 
 ### Configuration
 
-Required variables and examples live in [backend/.env.example](backend/.env.example).
-Keep secrets in ignored `.env` files. Configure `LLM_BASE_URL`, `LLM_API_KEY`, and
-`LLM_MODEL` for the tutor; project chat additionally requires native function calling.
-`TUTOR_PERSONA` selects the encouraging or sarcastic tutor style. Configure the
-optional `VISION_*` provider to transcribe uploaded images. Embedding configuration
-is independent. Document text and search queries go to the
-embedding provider; unavailable providers produce errors rather than fake results.
-Changing embedding identity/dimensions or chunk settings requires re-ingestion in a
-new database. Configure `ALLOWED_ORIGINS` for the website and enable secure cookies
-when deploying over HTTPS.
-
-Knowledge service keys must be different random values of at least 32 characters.
-Generate each with `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"`
-from `backend/`. Compose overrides the database hostname and storage path for containers.
-See [compose.yaml](compose.yaml) for container configuration.
+See [env configuration](backend/docs/environment.md) for loading behavior, defaults, required
+values, provider setup, and feature-specific variables. Start from
+[backend/.env.example](backend/.env.example) and keep secrets in ignored `.env` files.
+Compose overrides the database hostname and storage path for containers as described
+in [compose.yaml](compose.yaml).
 
 ### Conventions
 

@@ -13,8 +13,6 @@ class KnowledgeSettings(BaseModel):
     embedding_batch_size: int = Field(default=32, ge=1, le=128)
     max_file_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
     max_request_bytes: int = Field(default=250 * 1024 * 1024, ge=1)
-    max_files_per_request: int = Field(default=100, ge=1, le=1000)
-    max_text_chars: int = Field(default=2_000_000, ge=1000)
     chunk_size: int = Field(default=1200, ge=100, le=4000)
     chunk_overlap: int = Field(default=200, ge=0)
     worker_enabled: bool = True

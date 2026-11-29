@@ -8,6 +8,7 @@ from backend.core.helpers import ApiError
 from backend.core.settings.remote_connect import ProjectTutorLimits
 from backend.prompts.project import DISCONNECTED, DISCONNECTED_DURING_RESPONSE, EXPLORATION_EXHAUSTED, project_instructions
 from backend.remote_connect.registry import ConnectionRegistry
+from backend.schemas.llm import TutorReply
 from backend.services.chat_completion import ChatCompletion
 from backend.services.project_budget import ProjectBudget
 from backend.services.project_toolbox import ProjectToolbox
@@ -24,7 +25,9 @@ class ProjectTutor:
         self.reply_parser = TutorReplyParser()
         self.instructions = project_instructions(persona)
 
-    async def reply(self, connection_id: str, user_id: str, payload: dict) -> dict:
+    async def reply(
+        self, connection_id: str, user_id: str, payload: dict
+    ) -> TutorReply:
         try:
             with anyio.fail_after(self.limits.timeout_seconds):
                 return await self._reply(connection_id, user_id, payload)
@@ -36,7 +39,9 @@ class ProjectTutor:
             logger.warning("Project tutor rejected response exception=%s", type(exc).__name__)
             raise ApiError(502, "llm_unavailable", "The project tutor returned an invalid response.") from None
 
-    async def _reply(self, connection_id: str, user_id: str, payload: dict) -> dict:
+    async def _reply(
+        self, connection_id: str, user_id: str, payload: dict
+    ) -> TutorReply:
         toolbox = ProjectToolbox(self.registry, connection_id, user_id, self.limits.tool_timeout_seconds)
         connected = toolbox.connected
         messages = [
@@ -66,7 +71,9 @@ class ProjectTutor:
                     connected = False
                     messages.append({"role": "system", "content": DISCONNECTED_DURING_RESPONSE})
                     continue
-                return self.reply_parser.parse(message.get("content"))
+                return TutorReply.model_validate(
+                    self.reply_parser.parse(message.get("content"))
+                )
             if final_round:
                 raise ApiError(502, "project_tool_limit", "The tutor did not finish after project exploration. Try a more focused question.")
             messages.append({key: value for key, value in message.items()

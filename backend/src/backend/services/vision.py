@@ -6,6 +6,10 @@ import httpx
 
 from backend.core.config import Settings
 from backend.prompts.vision import IMAGE_TRANSCRIPTION, IMAGE_REQUEST
+from backend.services.vision_limits import (
+    VISION_CONNECT_TIMEOUT_SECONDS,
+    VISION_REQUEST_TIMEOUT_SECONDS,
+)
 
 
 class VisionError(RuntimeError):
@@ -21,7 +25,10 @@ class Vision:
         self.client = httpx.Client(
             base_url=settings.vision_base_url.rstrip("/") + "/",
             headers={"Authorization": f"Bearer {key}"} if key else {},
-            timeout=httpx.Timeout(settings.vision_timeout_seconds, connect=10),
+            timeout=httpx.Timeout(
+                VISION_REQUEST_TIMEOUT_SECONDS,
+                connect=VISION_CONNECT_TIMEOUT_SECONDS,
+            ),
             follow_redirects=False,
         )
 
@@ -38,7 +45,9 @@ class Vision:
                 "Configure VISION_MODEL and VISION_API_KEY to upload images"
             )
         media_type = mimetypes.guess_type(filename or path.name)[0] or "image/jpeg"
-        data_url = f"data:{media_type};base64,{base64.b64encode(path.read_bytes()).decode()}"
+        data_url = (
+            f"data:{media_type};base64,{base64.b64encode(path.read_bytes()).decode()}"
+        )
         try:
             response = self.client.post(
                 "chat/completions",

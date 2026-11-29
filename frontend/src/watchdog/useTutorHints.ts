@@ -23,11 +23,13 @@ export function useTutorHints(projectId: string, csrfToken: string) {
     const stream = new EventSource(`${hintPath(projectId)}/events`)
     let active = true
     const controller = new AbortController()
+    console.info('[watchdog hints] opening stream project=%s', projectId)
     void getWatchdogSettings(projectId, controller.signal)
       .then(settings => {
         if (active) setValue(current => current.projectId === projectId ? { ...current, settings, error: '' } : { projectId, state: emptyHints(), settings, error: '' })
       })
       .catch(cause => {
+        console.error('[watchdog hints] settings request failed project=%s', projectId, cause)
         if (active && !controller.signal.aborted) setValue(current => ({
           projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
           error: cause instanceof Error ? cause.message : 'Could not load watchdog settings.',
@@ -37,6 +39,7 @@ export function useTutorHints(projectId: string, csrfToken: string) {
       if (!active) return
       try {
         const update = parseHintEvent(event.type, event.data)
+        console.info('[watchdog hints] received event type=%s project=%s items=%s', update.type, projectId, update.type === 'snapshot' ? update.items.length : undefined)
         if (update.type === 'snapshot') notifications.closeAll()
         if (update.type === 'tutor_hint' && update.project_id === projectId) notifications.show(update)
         if (update.type === 'clear_hint' && update.project_id === projectId) notifications.close(update.hint_id)
@@ -45,22 +48,31 @@ export function useTutorHints(projectId: string, csrfToken: string) {
           return { projectId, state: updateHints(state, update, projectId), settings: current.projectId === projectId ? current.settings : null, error: '' }
         })
       } catch (cause) {
+        console.error('[watchdog hints] could not parse event type=%s project=%s', event.type, projectId, cause)
         setValue(current => ({
           projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
           error: cause instanceof Error ? cause.message : 'Live project hints could not be read.',
         }))
       }
     }
+    stream.onopen = () => console.info('[watchdog hints] stream connected project=%s', projectId)
     stream.addEventListener('snapshot', receive)
     stream.addEventListener('tutor_hint', receive)
     stream.addEventListener('clear_hint', receive)
     stream.onerror = () => {
+      console.warn('[watchdog hints] stream error project=%s ready_state=%s', projectId, stream.readyState)
       if (active) setValue(current => ({
         projectId, state: current.projectId === projectId ? current.state : emptyHints(), settings: current.projectId === projectId ? current.settings : null,
         error: 'Live project hints are reconnecting.',
       }))
     }
-    return () => { active = false; controller.abort(); stream.close(); notifications.closeAll() }
+    return () => {
+      active = false
+      controller.abort()
+      stream.close()
+      notifications.closeAll()
+      console.info('[watchdog hints] closing stream project=%s', projectId)
+    }
   }, [projectId])
 
   async function dismiss(hintId: string) {
@@ -72,6 +84,7 @@ export function useTutorHints(projectId: string, csrfToken: string) {
         ...current, state: { ...current.state, items: current.state.items.filter(hint => hint.hint_id !== hintId) }, error: '',
       } : current)
     } catch (cause) {
+      console.error('[watchdog hints] dismiss failed project=%s hint_id=%s', projectId, hintId, cause)
       setValue(current => current.projectId === projectId ? {
         ...current, error: cause instanceof Error ? cause.message : 'Could not dismiss this hint.',
       } : current)
@@ -87,6 +100,7 @@ export function useTutorHints(projectId: string, csrfToken: string) {
       const result = await promoteHint(projectId, hintId, csrfToken)
       return result.chat_context
     } catch (cause) {
+      console.error('[watchdog hints] promotion failed project=%s hint_id=%s', projectId, hintId, cause)
       setValue(current => current.projectId === projectId ? {
         ...current, error: cause instanceof Error ? cause.message : 'Could not add this hint to the chat.',
       } : current)
@@ -102,6 +116,7 @@ export function useTutorHints(projectId: string, csrfToken: string) {
       setValue(current => current.projectId === projectId ? { ...current, settings, error: '' } : current)
       return true
     } catch (cause) {
+      console.error('[watchdog hints] settings update failed project=%s', projectId, cause)
       setValue(current => current.projectId === projectId ? {
         ...current, error: cause instanceof Error ? cause.message : 'Could not update watchdog settings.',
       } : current)

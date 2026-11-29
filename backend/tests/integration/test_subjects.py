@@ -111,6 +111,7 @@ def test_student_and_other_teacher_cannot_manage_subjects(client):
 
 def test_teacher_chat_keeps_student_conversations_private(client, monkeypatch):
     from backend.services.llm import LLM
+    from backend.schemas.llm import TutorReply
     from tests.helpers import chat, enroll
 
     student_id = login_as(client)
@@ -123,7 +124,11 @@ def test_teacher_chat_keeps_student_conversations_private(client, monkeypatch):
     assert created.status_code == 201
     teacher_chat = created.json()["id"]
     monkeypatch.setattr(
-        LLM, "complete", lambda *args: {"content": "A teaching hint.", "question": None}
+        LLM,
+        "complete",
+        lambda *args: TutorReply(
+            content="A teaching hint.", questions=[], teacher_question_ids=[]
+        ),
     )
     reply = client.post(
         f"/api/chats/{teacher_chat}/messages",

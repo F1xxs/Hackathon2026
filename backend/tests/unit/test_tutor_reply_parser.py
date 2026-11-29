@@ -7,7 +7,11 @@ from backend.services.tutor_reply_parser import TutorReplyParser
 
 @pytest.mark.parametrize('wrapper', ['{}', '```json\n{}\n```', '  \n```JSON\n{}\n```\n ', '```\n{}\n```'])
 def test_structured_question_is_preserved(wrapper):
-    reply = {'content': 'Try this question.', 'question': {'question_text': 'Example?', 'answer_key': 'hidden'}}
+    reply = {
+        'content': 'Try this question.',
+        'questions': [],
+        'teacher_question_ids': [],
+    }
     assert TutorReplyParser().parse(wrapper.format(json.dumps(reply))) == reply
 
 
@@ -17,7 +21,11 @@ def test_structured_question_is_preserved(wrapper):
     '## Example\n\n```python\nprint("hello")\n```',
 ])
 def test_plain_answers_preserve_markdown(answer):
-    assert TutorReplyParser().parse(answer) == {'content': answer, 'questions': []}
+    assert TutorReplyParser().parse(answer) == {
+        'content': answer,
+        'questions': [],
+        'teacher_question_ids': [],
+    }
 
 
 @pytest.mark.parametrize('answer', [

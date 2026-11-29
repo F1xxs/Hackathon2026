@@ -1,3 +1,4 @@
+from backend.schemas.llm import ExtractedQuestions, GeneratedQuestion, TutorReply
 from backend.services.llm import LLM
 from backend.workers.indexer import IndexWorker
 from tests.helpers import ADMIN, chat, enroll, login_as
@@ -15,7 +16,11 @@ def test_chat_messages_are_saved_once_and_scoped_to_owner(client, monkeypatch):
     def complete(self, task, payload):
         calls.append((task, payload))
         if task == "tutor":
-            return {"content": "What does the power rule tell you?", "question": None}
+            return TutorReply(
+                content="What does the power rule tell you?",
+                questions=[],
+                teacher_question_ids=[],
+            )
         raise AssertionError(task)
 
     monkeypatch.setattr(LLM, "complete", complete)
@@ -61,7 +66,9 @@ def test_provider_failure_preserves_prompt_and_concurrent_generation_conflicts(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"content": "Try the power rule.", "question": None},
+        lambda *args: TutorReply(
+            content="Try the power rule.", questions=[], teacher_question_ids=[]
+        ),
     )
     assert client.post(url, json=body).status_code == 201
     assert len(client.get(url).json()["items"]) == 2
@@ -95,14 +102,18 @@ def test_tutor_retrieves_only_subject_material_and_preserves_prompt(
             passages = "\n".join(p["text"] for p in payload["passages"])
             assert "SUBJECT_MATERIAL" in passages
             assert "PRIVATE_OTHER_SUBJECT" not in passages
-            return {"questions": []}
+            return ExtractedQuestions(questions=[])
         assert task == "tutor"
         material = "\n".join(payload["materials"])
         assert "SUBJECT_MATERIAL" in material
         assert "PRIVATE_OTHER_SUBJECT" not in material
         assert "[document:" in material
         assert payload["conversation"][-1]["content"] == "  Explain cats\n"
-        return {"content": "Let us work through it.", "question": None}
+        return TutorReply(
+            content="Let us work through it.",
+            questions=[],
+            teacher_question_ids=[],
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     body = {"content": "  Explain cats\n", "client_message_id": "preserve"}
@@ -133,7 +144,11 @@ def test_automatic_question_is_saved_atomically_and_keys_stay_private(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"content": "Try this question.", "questions": [question]},
+        lambda *args: TutorReply(
+            content="Try this question.",
+            questions=[GeneratedQuestion.model_validate(question)],
+            teacher_question_ids=[],
+        ),
     )
     result = client.post(
         f"/api/chats/{cid}/messages",
@@ -213,7 +228,7 @@ def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
     kept = chat(client)
     material_question(client)
     monkeypatch.setattr(
-        LLM, "complete", lambda *args: {"content": "Keep practising.", "question": None}
+        LLM, "complete", lambda *args: TutorReply(content="Keep practising.", questions=[], teacher_question_ids=[])
     )
     test = client.post(
         f"/api/chats/{cid}/tests", json={"client_request_id": "delete-practice"}

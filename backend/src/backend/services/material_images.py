@@ -244,7 +244,7 @@ def source_image_context(
             WHERE d.id=%s AND s.id=%s AND d.status='ready' AND d.kind='file'""",
             (document_id, chat["subject_id"]),
         ).fetchone()
-        if not row:
+        if not row or not row["filename"]:
             continue
         relevant = [p for p in passages if p["document_id"] == document_id]
         pages = {p["page"] for p in relevant if p.get("page") is not None}

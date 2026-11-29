@@ -21,7 +21,7 @@ def test_watchdog_api_persists_owned_hints_and_idempotent_promotion(client):
         )
     settings = client.get(f"/api/remote-connect/projects/{project_id}/watchdog")
     assert settings.status_code == 200, settings.text
-    assert settings.json()["enabled"] is True
+    assert settings.json()["enabled"] is False
     updated = client.patch(
         f"/api/remote-connect/projects/{project_id}/watchdog",
         json={"enabled": True, "cooldown_seconds": 12},

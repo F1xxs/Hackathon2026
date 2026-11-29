@@ -8,10 +8,11 @@ from pathlib import Path
 from watchfiles import awatch
 
 from cli.filesystem import ReadOnlyFilesystem
-from cli.watch_state import WatchState
+from cli.watch_state import RevisionCounter, WatchState
 
 
 class ProjectWatcher:
+    EVENT_BATCH_MS = 50
     IGNORED = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache"}
     EXTENSIONS = {
         ".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".c", ".h", ".cpp",
@@ -25,12 +26,19 @@ class ProjectWatcher:
         project_id: str,
         session_id: str,
         debounce_seconds: float = 3,
-        idle_seconds: float = 25,
+        idle_seconds: float = 5,
+        revisions: RevisionCounter | None = None,
     ) -> None:
         self.filesystem = filesystem
         self.send = send
         self.debounce_seconds = debounce_seconds
-        self.state = WatchState(project_id, session_id, debounce_seconds, idle_seconds)
+        self.state = WatchState(
+            project_id,
+            session_id,
+            debounce_seconds,
+            idle_seconds,
+            revisions,
+        )
 
     def relative_path(self, path: Path) -> str | None:
         try:
@@ -74,7 +82,7 @@ class ProjectWatcher:
     async def _changes(self) -> None:
         async for changes in awatch(
             self.filesystem.root,
-            debounce=max(50, int(self.debounce_seconds * 1000)),
+            debounce=self.EVENT_BATCH_MS,
             step=50,
         ):
             for _, absolute in sorted(changes, key=lambda item: str(item[1])):

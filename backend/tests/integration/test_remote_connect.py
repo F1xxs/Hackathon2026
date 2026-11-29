@@ -89,12 +89,10 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
         token: str | None = None,
         directory: Path | None = None,
         project_id: str | None = None,
-        *,
-        watch: bool = False,
     ) -> tuple[asyncio.Task, str]:
         token = token or self.token
         task = asyncio.create_task(
-            run(directory or self.root, self.base, token, project_id, watch=watch)
+            run(directory or self.root, self.base, token, project_id)
         )
 
         async def stop_cli() -> None:
@@ -121,25 +119,60 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
                     return task, rows[0]["id"]
                 await asyncio.sleep(0.01)
 
-    async def test_reconnect_preserves_project_and_assigns_a_new_watch_session(
+    async def set_watchdog(self, project_id: str, enabled: bool) -> None:
+        self.http.cookies.set("session", self.token)
+        try:
+            response = await self.http.patch(
+                f"/api/remote-connect/projects/{project_id}/watchdog",
+                headers={"X-CSRF-Token": self.csrf_token},
+                json={"enabled": enabled},
+            )
+        finally:
+            self.http.cookies.delete("session")
+        self.assertEqual(response.status_code, 200, response.text)
+
+    async def test_watchdog_toggle_starts_stops_and_survives_reconnect(
         self,
     ) -> None:
-        sessions: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        starts: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        stops: asyncio.Queue[None] = asyncio.Queue()
+        revision_objects = []
 
-        def watcher(filesystem, send, project_id, session_id, *timings):
-            sessions.put_nowait((project_id, session_id))
-            return SimpleNamespace(run=AsyncMock(side_effect=asyncio.Event().wait))
+        def watcher(
+            filesystem, send, project_id, session_id, *timings, revisions=None
+        ):
+            seen_revisions = revisions
+
+            async def run_watcher():
+                starts.put_nowait((project_id, session_id))
+                revision_objects.append(seen_revisions)
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stops.put_nowait(None)
+
+            return SimpleNamespace(run=run_watcher)
 
         project_id = str(uuid4())
         with patch("cli.connection.ProjectWatcher", side_effect=watcher):
-            task, first_id = await self.start_cli(project_id=project_id, watch=True)
+            task, first_id = await self.start_cli(project_id=project_id)
+            await self.set_watchdog(project_id, True)
             first_project, first_session = await asyncio.wait_for(
-                sessions.get(), timeout=2
+                starts.get(), timeout=2
             )
             remote = self.app.state.connections.get_for(project_id, self.user_id)
             self.assertIsNotNone(remote)
             self.assertEqual(remote.session_id, first_session)
             self.assertNotEqual(first_project, first_session)
+            await self.set_watchdog(project_id, False)
+            await asyncio.wait_for(stops.get(), timeout=2)
+            await self.set_watchdog(project_id, True)
+            second_project, second_session = await asyncio.wait_for(
+                starts.get(), timeout=2
+            )
+            self.assertEqual(first_project, second_project)
+            self.assertEqual(first_session, second_session)
+            self.assertIs(revision_objects[0], revision_objects[1])
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -149,15 +182,15 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
                     is not None
                 ):
                     await asyncio.sleep(0.01)
-            _, second_id = await self.start_cli(project_id=project_id, watch=True)
-            second_project, second_session = await asyncio.wait_for(
-                sessions.get(), timeout=2
+            _, reconnected_id = await self.start_cli(project_id=project_id)
+            reconnected_project, reconnected_session = await asyncio.wait_for(
+                starts.get(), timeout=2
             )
-            self.assertEqual(first_id, second_id)
-            self.assertEqual(first_project, second_project)
-            self.assertNotEqual(first_session, second_session)
+            self.assertEqual(first_id, reconnected_id)
+            self.assertEqual(first_project, reconnected_project)
+            self.assertNotEqual(first_session, reconnected_session)
             remote = self.app.state.connections.get_for(project_id, self.user_id)
-            self.assertEqual(remote.session_id, second_session)
+            self.assertEqual(remote.session_id, reconnected_session)
             tools = await remote.session.list_tools()
             self.assertEqual(
                 {tool.name for tool in tools.tools},
@@ -397,7 +430,13 @@ class RemoteConnectTests(unittest.IsolatedAsyncioTestCase):
             else:
                 message = {
                     "role": "assistant",
-                    "content": json.dumps({"content": "ok", "question": None}),
+                    "content": json.dumps(
+                        {
+                            "content": "ok",
+                            "questions": [],
+                            "teacher_question_ids": [],
+                        }
+                    ),
                 }
             return httpx.Response(
                 200, json={"choices": [{"message": message, "finish_reason": "stop"}]}

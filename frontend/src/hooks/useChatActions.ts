@@ -8,7 +8,7 @@ import type { Chat, Message, Subject } from '../study-data'
 const errorMessage = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
 type ChatFailure = { scope: string; message: string }
-type ChatAction = 'message' | 'reconnect' | 'pin' | 'delete' | null
+type ChatAction = 'message' | 'project' | 'pin' | 'delete' | null
 
 export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<Chat[]>>) {
   const [loadingLabel, setLoadingLabel] = useState('Thinking')
@@ -80,10 +80,10 @@ export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<
     }
   }
 
-  async function reconnectProject(chat: Chat, connectionId: string): Promise<boolean> {
+  async function updateProject(chat: Chat, connectionId: string | null): Promise<boolean> {
     if (busy.current) return false
     busy.current = true
-    setAction('reconnect')
+    setAction('project')
     setFailure(null)
     try {
       const row = await api.request<ApiChat>(`/chats/${encodeURIComponent(chat.id)}/project`, {
@@ -92,7 +92,7 @@ export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<
       setChats(current => current.map(item => item.id === chat.id ? { ...item, connectionId: row.connection_id } : item))
       return true
     } catch (cause) {
-      setFailure({ scope: chat.id, message: errorMessage(cause, 'Unable to reconnect this project.') })
+      setFailure({ scope: chat.id, message: errorMessage(cause, 'Unable to update this project.') })
       return false
     } finally {
       busy.current = false
@@ -138,7 +138,7 @@ export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<
 
   return {
     deleteChat, deletingChatId,
-    send, reconnectProject, toggleSaved, waitingChatId, loadingLabel, pending: action !== null,
-    error: failure?.scope === scope ? failure.message : '',
+    send, updateProject, toggleSaved, waitingChatId, loadingLabel, pending: action !== null,
+    updatingProject: action === 'project', error: failure?.scope === scope ? failure.message : '',
   }
 }
