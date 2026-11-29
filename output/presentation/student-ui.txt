@@ -1,0 +1,56 @@
+Skip to main content
+Lecly
+New study chat
+Pinned chats
+−
+
+Use the bookmark in a chat to pin it here.
+
+Your subjects
+
+Calculus I
+−
+Understanding derivatives
+DS
+Demo student
+Settings
+My workspace
+Calculus I
+Conversation
+
+Calculus I
+
+Understanding derivatives
+Nov 29
+Lecly
+Your study companion
+
+Differentiate x squared.
+
+FROM YOUR MATERIALS
+
+Correct
+
+Yes. The derivative of x^2 is 2x, using the power rule: d/dx(x^n) = n x^(n-1).
+
+Lecly
+Your study companion
+
+That's exactly right — nicely done! You applied the power rule cleanly: bring the 2 down front, then drop the exponent by one. Ready for a small step up? Try the same rule on x^5 and tell me what you get.
+
+You
+04:50 AM
+
+Why does the exponent decrease by one when I differentiate x squared? Give me one small hint.
+
+Lecly
+Your study companion
+
+Great question to ask — the "why" matters more than the rule. Try this small step: write out the difference quotient for x², that is ((x+h)² − x²)/h, and expand the top. What do you notice dividing out, and what's left as h gets tiny? That leftover is exactly where the lower exponent comes from.
+
+Ask about Calculus I
+Attach project
+Optional · Read files from your project
+Calculus I
+
+Answers use Calculus I materials shared by your teacher.

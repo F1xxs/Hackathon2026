@@ -1,0 +1,62 @@
+LECLY — PRESENTATION REVIEW
+Team: Tocken maxers | Hackathon 2026
+
+Problem and users
+The project connects student self-study with subject-level feedback for teachers.
+Students receive course-aware tutoring, practice, grading and saved conversations.
+Teachers manage subjects/materials, share join codes and review aggregate analytics.
+University deployment is an intended application, not an established customer claim.
+
+Implementation verified
+React/TypeScript/Vite frontend; FastAPI backend; PostgreSQL with pgvector.
+Subject-scoped semantic retrieval uses chunked teacher materials and embeddings.
+Teacher exercises are preferred and their wording is verified against passages.
+Automatic practice can generate questions when suitable teacher exercises are absent.
+Strict course-material-only practice returns an error rather than inventing exercises.
+Grading uses answer keys for single-choice questions or AI rubrics for free text.
+Background AI classification groups questions; backend code calculates aggregates.
+Teacher summaries use supplied statistics; teachers cannot read student chats via API.
+Optional bounded, read-only local code access uses an outbound WebSocket/MCP bridge.
+The code connector was reviewed and covered by unit tests, not exercised live here.
+Model configuration inspected: deepseek-v4.1-flash; bge-m3, 1024 dimensions.
+These names describe the configured runtime, not a guarantee of provider quality.
+
+Live verification
+An isolated database schema and synthetic teacher/student were used on port 8011.
+Health 200; worksheet upload 202; indexed status ready; new conversation 201;
+course-material practice 201; free-text grading 201; tutor response 201;
+teacher dashboard 200 with generated summary; saved history 200.
+See demo-output.json for actual responses, with no account passwords or API keys.
+Screenshots student.png, teacher.png and teacher-detail.png came from the live UI.
+Slides enlarge genuine screenshot regions using PowerPoint cropping; original images
+remain embedded and the uncropped captures remain alongside this file.
+The 100% shown is one correct answer from one synthetic student, not learning impact.
+
+Existing checks
+Frontend production build passed; frontend tests: 3 passed.
+Backend unit/filesystem tests: 90 passed, plus 13 subtests; one dependency warning.
+Database integration suite was not rerun; the actual provider/API flow above was run.
+
+Deck verification
+Six 16:9 slides: opening advantage, learning mechanism, student evidence, teacher
+evidence, four workflow differentiators, and concrete course adoption/next steps.
+Every slide has three pitch sentences and repository evidence in its speaker notes.
+Pitch: 522 words, approximately 3.7 minutes at 140 words per minute.
+All six slides rendered with installed PowerPoint 16.0 and visually inspected.
+Screenshot details were enlarged after the first render to improve readability.
+Slide bounds checked programmatically; final renders are in slides/.
+No project application source was edited for this presentation.
+
+Practical limits and proposed work
+No validated learning gains, adoption figures, cost per student or scale benchmark.
+The current live project bridge requires one backend worker and shared file storage.
+Provider calls send relevant materials/text/code off the application host.
+No monetary/token spending enforcement; no implemented university SSO/LMS integration.
+Pilot outcomes, cost/load measurement and institutional privacy review are next steps.
+The comparisons describe workflows, not a researched competitor feature benchmark.
+
+Open questions
+Which university, lecturer and course will sponsor the first pilot?
+Which team member names and roles should be credited beyond Tocken maxers?
+What are the measured learning gain, teacher workload and cost per active student?
+What institutional privacy requirements and SSO/LMS integrations must a pilot meet?

@@ -1,0 +1,132 @@
+Skip to main content
+Lecly
+Analytics
+New study chat
+Pinned chats
+−
+
+Use the bookmark in a chat to pin it here.
+
+Your subjects
+
+Calculus I
+−
+DT
+Demo teacher
+Settings
+My workspace
+Analytics
+Analytics
+
+Calculus I: collected by AI from test answers and student questions.
+
+Subject
+Calculus I
+Overview by week
+Tests & topics
+Period
+Last 4 weeks
+Last 5 weeks
+Last 8 weeks
+
+Avg knowledge check
+
+100%
+
+First-try answers
+
+Active students
+
+1
+
+1 this week
+
+Questions asked to AI
+
+1
+
+1 this week
+
+Topics need attention
+
+0
+
+None this period
+
+Knowledge check results by week
+No data
+W1
+26 Oct
+, 0 answers
+No data
+W2
+2 Nov
+, 0 answers
+No data
+W3
+9 Nov
+, 0 answers
+No data
+W4
+16 Nov
+, 0 answers
+100%
+W5
+23 Nov
+, 1 answers
+70% or more
+55–69%
+Below 55%
+Most asked topics
+
+Student prompts per topic, as classified by AI.
+
+Derivatives
+1 from 1 students
+1 of 1 prompts analysed
+AI teaching summary
+Generated 29 Nov, 04:58
+
+Observed understanding is based on limited evidence: one topic (pitch derivatives, Derivatives), one question cluster, one question, and one unique student. There was 1 graded first answer with first-attempt accuracy of 100%. These statistics alone do not support broad conclusions, and question difficulty may vary and is not supplied.
+
+Needs attention
+0
+
+No topic stands out as difficult.
+
+Stronger understanding
+1
+Derivatives
+
+First-attempt accuracy was 100% based on 1 graded first answer from 1 unique student in 1 question cluster containing 1 question. This is very limited evidence, and question difficulty is not supplied.
+
+100% first try
+1 graded answer
+1 student asked
+How to read this summary
+Most asked questions to AI
+Topic
+All topics
+Derivatives
+grouped by AI
+
+Why does the exponent decrease by one when differentiating x squared?
+
+Derivatives
+1 students · 1 questions
+Student activity by week
+Questions
+Students
+Chats
+0
+1
+26 Oct
+2 Nov
+9 Nov
+16 Nov
+23 Nov
+Show as table
+
+Questions are student messages to the AI tutor. Weeks start on Monday (Europe/Budapest).
+
+Updated 29 Nov, 04:58
