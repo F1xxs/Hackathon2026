@@ -90,6 +90,7 @@ class Message(BaseModel):
     content: str
     created_at: datetime
     test: PublicQuestion | None
+    references_test_id: str | None
 
 
 class TutorResponse(BaseModel):
@@ -99,12 +100,18 @@ class TutorResponse(BaseModel):
     analytics_status: Literal["pending", "completed", "failed"]
 
 
+class AttemptAnswer(BaseModel):
+    selected_option_id: str | None = None
+    text: str | None = None
+
+
 class Attempt(BaseModel):
     attempt_id: str
     test_id: str
     question_id: str
     question_version: int
     attempt_number: int
+    answer: AttemptAnswer
     submitted_at: datetime
     grading_status: Literal["pending", "completed", "failed"]
     result: Literal["correct", "incorrect", "partially_correct"] | None

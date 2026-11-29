@@ -3,6 +3,7 @@ import PracticeQuestionCard from './PracticeQuestionCard'
 import MarkdownContent from '../chat/MarkdownContent'
 import { BrandMark } from '../Icons'
 import type { Message } from '../study-data'
+import type { PublicQuestion } from '../tutor/types'
 
 const WAVE_MIN_CHARS_PER_SEC = 135
 const WAVE_MAX_MS = 1870 // long replies speed up to finish in about this time
@@ -24,8 +25,8 @@ function useWave(length: number, animate: boolean): [number | undefined, boolean
   return [playing ? msPerChar : undefined, !playing]
 }
 
-export default function AssistantMessage({ message, chatId, csrfToken, onAttempt, entering = false }: {
-  message: Message; chatId: string; csrfToken: string; onAttempt: () => void; entering?: boolean
+export default function AssistantMessage({ message, referencedQuestion, chatId, csrfToken, onAttempt, entering = false }: {
+  message: Message; referencedQuestion?: PublicQuestion; chatId: string; csrfToken: string; onAttempt: () => void; entering?: boolean
 }) {
   const [waveMsPerChar, revealed] = useWave(message.text.length, entering)
   const articleRef = useRef<HTMLElement>(null)
@@ -36,7 +37,9 @@ export default function AssistantMessage({ message, chatId, csrfToken, onAttempt
   }, [entering])
   return <article ref={articleRef} className={`assistant-message${entering ? ' message-enter' : ''}`} aria-label="Lecly reply" aria-busy={!revealed}>
     <div className="assistant-heading"><span className="assistant-mark"><BrandMark /></span><strong>Lecly</strong><span>Your study companion</span></div>
-    <div className="assistant-content"><MarkdownContent waveMsPerChar={waveMsPerChar}>{message.text}</MarkdownContent>
+    <div className="assistant-content">
+      {referencedQuestion && <p className="message-reference">Re: <q>{referencedQuestion.question_text}</q></p>}
+      <MarkdownContent waveMsPerChar={waveMsPerChar}>{message.text}</MarkdownContent>
       {revealed && message.test && <PracticeQuestionCard chatId={chatId} question={message.test} csrfToken={csrfToken} onAttempt={onAttempt} />}
     </div>
   </article>

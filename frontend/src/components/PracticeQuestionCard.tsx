@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import MarkdownContent from '../chat/MarkdownContent'
 import type { FormEvent } from 'react'
-import { getTest, submitAttempt, newClientId } from '../tutor/api'
+import { explainAttempt, getTest, submitAttempt, newClientId } from '../tutor/api'
 import type { AnswerInput, Attempt, PublicQuestion } from '../tutor/types'
 
 function answerOf(question: PublicQuestion, selectedOptionId: string, text: string): AnswerInput | null {
@@ -23,6 +23,8 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [explaining, setExplaining] = useState(false)
+  const [explained, setExplained] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -56,22 +58,46 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
     } catch { /* Keep showing the current state; the user can try again. */ }
   }
 
+  async function explain() {
+    if (!attempt || explaining) return
+    setExplaining(true)
+    setError('')
+    try {
+      await explainAttempt(chatId, attempt.test_id, attempt.attempt_id, csrfToken)
+      setExplained(true)
+      onAttempt()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to get an explanation right now. Please try again.')
+    } finally {
+      setExplaining(false)
+    }
+  }
+
   const answered = Boolean(attempt)
+  // Once answered, the same inputs stay in place (disabled, pre-filled with
+  // what was actually submitted) instead of swapping to a different layout —
+  // the question box stays visually consistent before and after grading.
+  const shownOptionId = answered ? attempt?.answer.selected_option_id ?? '' : selectedOptionId
+  const shownText = answered ? attempt?.answer.text ?? '' : text
   return <div className="question-card">
     <p className="question-kind">{question.source.type === 'course_material' ? 'From your materials' : 'Practice question'}</p>
-    {!answered ? <form onSubmit={submit}>
+    <form onSubmit={submit}>
       {question.answer_type === 'single_choice' ? <div className="question-options" role="radiogroup" aria-label="Answer options">
         {question.options.map(option => <label className="question-option" key={option.id}>
-          <input type="radio" name="option" value={option.id} checked={selectedOptionId === option.id} onChange={() => setSelectedOptionId(option.id)} />
+          <input type="radio" name="option" value={option.id} checked={shownOptionId === option.id} disabled={answered} onChange={() => setSelectedOptionId(option.id)} />
           <span>{option.text}</span>
         </label>)}
-      </div> : <textarea className="question-text-answer" rows={3} placeholder="Type your answer…" value={text} onChange={event => setText(event.target.value)} />}
-      <button type="submit" className="new-chat question-submit" disabled={pending || !answerOf(question, selectedOptionId, text)}>{pending ? 'Submitting…' : 'Submit answer'}</button>
-      {error && <p className="chat-error" role="alert">{error}</p>}
-    </form> : <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
+      </div> : <textarea className="question-text-answer" rows={3} placeholder="Type your answer…" value={shownText} disabled={answered} onChange={event => setText(event.target.value)} />}
+      {!answered && <button type="submit" className="new-chat question-submit" disabled={pending || !answerOf(question, selectedOptionId, text)}>{pending ? 'Submitting…' : 'Submit answer'}</button>}
+      {!answered && error && <p className="chat-error" role="alert">{error}</p>}
+    </form>
+    {answered && <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
       <strong>{resultLabel(attempt?.result ?? null)}</strong>
       {attempt?.feedback && <MarkdownContent>{attempt.feedback}</MarkdownContent>}
       {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
+      {attempt?.grading_status === 'completed' && attempt.result !== 'correct' && !explained &&
+        <button type="button" className="text-button" disabled={explaining} onClick={() => void explain()}>{explaining ? 'Asking…' : 'Explain'}</button>}
+      {error && <p className="chat-error" role="alert">{error}</p>}
     </div>}
   </div>
 }

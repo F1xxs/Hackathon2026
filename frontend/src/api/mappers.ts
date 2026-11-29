@@ -3,6 +3,7 @@ import type { Chat, Message, Subject } from '../study-data'
 
 export const asMessage = (row: ApiMessage): Message => ({
   id: row.id, role: row.role, text: row.content, time: Date.parse(row.created_at), test: row.test,
+  referencesTestId: row.references_test_id,
 })
 
 export const asChat = (row: ApiChat): Chat => ({

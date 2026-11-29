@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS test_presentations (
     FOREIGN KEY(question_id,question_version) REFERENCES practice_questions(id,version),
     UNIQUE(chat_id,client_request_id)
 );
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS references_test_id text REFERENCES test_presentations(id);
 CREATE TABLE IF NOT EXISTS test_attempts (
     id text PRIMARY KEY, test_id text NOT NULL REFERENCES test_presentations(id),
     user_id text NOT NULL REFERENCES app_users(id), question_id text NOT NULL, question_version integer NOT NULL,
