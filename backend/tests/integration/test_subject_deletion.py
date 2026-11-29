@@ -37,8 +37,8 @@ def test_delete_subject_removes_all_evidence_enrollments_and_originals(client):
                 (f"message{index}", cid),
             )
             conn.execute(
-                "INSERT INTO chat_messages(id,chat_id,role,content,reply_to,references_test_id) VALUES (%s,%s,'assistant','Feedback',%s,%s)",
-                (f"reply{index}", cid, f"message{index}", f"test{index}"),
+                "INSERT INTO chat_messages(id,chat_id,role,content,reply_to) VALUES (%s,%s,'assistant','Feedback',%s)",
+                (f"reply{index}", cid, f"message{index}"),
             )
             conn.execute(
                 """INSERT INTO test_attempts(id,test_id,user_id,question_id,question_version,client_attempt_id,
