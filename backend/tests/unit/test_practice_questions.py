@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from backend.schemas.llm import TutorReply
-from backend.services.practice_questions import ExtractedQuestions, chat_questions
+from backend.schemas.llm import ExtractedQuestions, TutorReply
+from backend.services.practice_questions import chat_questions
 
 
 def question(index):
@@ -22,6 +22,7 @@ def test_all_generated_questions_are_saved(count, monkeypatch):
     reply = TutorReply.model_validate(
         {
             "content": "Try these exercises.",
+            "teacher_question_ids": [],
             "questions": [question(i) for i in range(count)],
         }
     )
@@ -37,7 +38,10 @@ def test_all_generated_questions_are_saved(count, monkeypatch):
 def test_teacher_questions_and_generated_questions_share_requested_total(monkeypatch):
     save = Mock(side_effect=lambda conn, subject, item: item.model_dump())
     monkeypatch.setattr("backend.services.practice_questions.save_question", save)
-    candidates = [{"id": f"teacher_{i}", "topic_id": "topic_math"} for i in range(12)]
+    candidates = [
+        {"id": f"teacher_{i}", "topic_id": "topic_math", "public": question(i + 20)}
+        for i in range(12)
+    ]
     reply = TutorReply.model_validate(
         {
             "content": "Here are fifteen exercises.",
@@ -53,14 +57,18 @@ def test_teacher_questions_and_generated_questions_share_requested_total(monkeyp
     assert save.call_count == 3
 
 
-def test_teacher_first_selection_does_not_truncate_large_requests(monkeypatch):
+def test_matching_teacher_exercises_do_not_truncate_large_requests(monkeypatch):
     save = Mock(side_effect=lambda conn, subject, item: item.model_dump())
     monkeypatch.setattr("backend.services.practice_questions.save_question", save)
-    candidates = [{"id": f"teacher_{i}", "topic_id": "topic_math"} for i in range(12)]
+    candidates = [
+        {"id": f"teacher_{i}", "topic_id": "topic_math", "public": question(i)}
+        for i in range(12)
+    ]
     reply = TutorReply.model_validate(
         {
             "content": "Here are fifteen exercises.",
             "questions": [question(i) for i in range(15)],
+            "teacher_question_ids": [],
         }
     )
 
@@ -80,3 +88,45 @@ def test_extraction_accepts_more_than_ten_source_exercises():
         }
     )
     assert len(extracted.questions) == 15
+
+
+def test_shared_topic_does_not_replace_requested_question(monkeypatch):
+    save = Mock(side_effect=lambda conn, subject, item: item.model_dump())
+    monkeypatch.setattr("backend.services.practice_questions.save_question", save)
+    candidate = {"id": "unrelated", "topic_id": "topic_math", "public": question(20)}
+    reply = TutorReply.model_validate(
+        {"content": "Try this.", "questions": [question(1)], "teacher_question_ids": []}
+    )
+
+    selected = chat_questions(Mock(), {"subject_id": "math"}, reply, [candidate])
+
+    assert selected[0]["question_text"] == question(1)["question_text"]
+    assert save.call_count == 1
+
+
+def test_repeated_and_template_questions_are_not_presented(monkeypatch):
+    save = Mock(side_effect=lambda conn, subject, item: item.model_dump())
+    monkeypatch.setattr("backend.services.practice_questions.save_question", save)
+    reply = TutorReply.model_validate(
+        {
+            "content": "Try these.",
+            "teacher_question_ids": [],
+            "questions": [
+                question(0),
+                question(1),
+                question(1),
+                {**question(2), "question_text": "Publish to <base_topic>/info."},
+            ],
+        }
+    )
+
+    selected = chat_questions(
+        Mock(),
+        {"subject_id": "math"},
+        reply,
+        [],
+        [question(0)["question_text"].upper()],
+    )
+
+    assert [q["question_text"] for q in selected] == [question(1)["question_text"]]
+    assert save.call_count == 1

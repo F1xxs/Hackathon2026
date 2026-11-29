@@ -31,13 +31,15 @@ _SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-csrf-token"}
 
 
 def configure_request_logging(level: int = logging.INFO) -> None:
-    if logger.handlers:
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(level)
-    logger.propagate = False
+    for name in ("backend.requests", "backend.watchdog"):
+        named_logger = logging.getLogger(name)
+        if named_logger.handlers:
+            continue
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        named_logger.addHandler(handler)
+        named_logger.setLevel(level)
+        named_logger.propagate = False
 
 
 def encode_token(value: str) -> str:

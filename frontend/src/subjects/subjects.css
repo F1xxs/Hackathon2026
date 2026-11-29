@@ -86,12 +86,12 @@
 .source-status { border-radius: 4px; background: var(--color-surface); color: var(--color-muted); padding: 4px 8px; font-size: 11px; flex: none; }
 .source-status.ready { background: var(--color-mint); color: var(--color-accent); }
 .source-status.failed { color: var(--color-error); }
-.remove-failed-source { flex: none; width: 36px; height: 36px; color: var(--color-muted); font-size: 23px; }
-.remove-failed-source:hover:not(:disabled) { color: var(--color-error); background: var(--color-surface); }
-.remove-failed-source:disabled { opacity: .5; cursor: default; }
+.remove-source { flex: none; width: 36px; height: 36px; color: var(--color-muted); font-size: 23px; }
+.remove-source:hover:not(:disabled) { color: var(--color-error); background: var(--color-surface); }
+.remove-source:disabled { opacity: .5; cursor: default; }
 @media (max-width: 760px) {
   .source-list li { gap: 8px; }
-  .source-list .remove-failed-source { min-width: 44px; min-height: 44px; }
+  .source-list .remove-source { min-width: 44px; min-height: 44px; }
 }
 .subject-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-top: 1px solid var(--color-border); background: var(--color-background); flex: none; }
 .subject-editor-footer > div { display: flex; align-items: center; gap: 12px; flex: none; }

@@ -1,6 +1,6 @@
 import pytest
 
-from cli.watch_state import WatchState, content_hash
+from cli.watch_state import RevisionCounter, WatchState, content_hash
 
 
 @pytest.mark.parametrize("before,after", [
@@ -33,6 +33,20 @@ def test_trailing_debounce_and_idle_reset_on_each_change() -> None:
     assert len(ready) == 1
     assert ready[0]["revision"] == 2
     assert "+value = 3" in ready[0]["diff"]
+
+
+def test_recreated_watch_state_keeps_revisions_monotonic() -> None:
+    revisions = RevisionCounter()
+    first = WatchState("project", "session", revisions=revisions)
+    first.baseline("app.py", "value = 1\n")
+    previous = first.changed("app.py", "value = 2\n", 1)
+    assert previous is not None
+
+    restarted = WatchState("project", "session", revisions=revisions)
+    restarted.baseline("app.py", "value = 2\n")
+    current = restarted.changed("app.py", "value = 3\n", 2)
+    assert current is not None
+    assert current["revision"] > previous["revision"]
 
 
 def test_atomic_save_coalesces_a_transient_delete_with_the_final_content() -> None:

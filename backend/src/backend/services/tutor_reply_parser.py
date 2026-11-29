@@ -16,7 +16,11 @@ class TutorReplyParser:
         except json.JSONDecodeError:
             if candidate.startswith(("{", "[")) or text.lower().startswith("```json"):
                 raise
-            return {"content": text, "questions": []}
+            return {
+                "content": text,
+                "questions": [],
+                "teacher_question_ids": [],
+            }
         if not isinstance(result, dict):
             raise ValueError("Expected a structured tutor answer or plain text")
         answer = result.get("content")

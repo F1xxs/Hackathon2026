@@ -71,14 +71,17 @@ export async function listMaterials(subjectId: string, signal?: AbortSignal): Pr
     files.push(...page.items)
     cursor = page.next_cursor
   } while (cursor)
-  return files
+  return files.sort((left, right) => left.title.localeCompare(right.title, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  }))
 }
 
 export async function uploadMaterials(subjectId: string, files: File[], csrfToken: string): Promise<UploadResult[]> {
   return (await uploadFiles(subjectId, files, csrfToken)).results
 }
 
-export function removeFailedMaterial(subjectId: string, documentId: string, csrfToken: string): Promise<void> {
+export function removeMaterial(subjectId: string, documentId: string, csrfToken: string): Promise<void> {
   return apiRequest(`/api/subjects/${encodeURIComponent(subjectId)}/materials/${encodeURIComponent(documentId)}`, { method: 'DELETE', csrfToken })
 }
 

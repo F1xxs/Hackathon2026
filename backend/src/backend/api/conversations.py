@@ -33,8 +33,8 @@ from backend.schemas.tutor import (
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
-from backend.services.practice_questions import save_question, teacher_questions, chat_questions
-from backend.schemas.llm import GeneratedQuestion, Grade, TutorReply
+from backend.services.practice_questions import save_question, teacher_questions, chat_questions, previous_questions
+from backend.schemas.llm import Grade
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +52,8 @@ class NewChat(Input):
     connection_id: str | None = Field(default=None, min_length=1, max_length=100)
 
 
-class ReconnectProject(Input):
-    connection_id: str = Field(min_length=1, max_length=100)
+class UpdateChatProject(Input):
+    connection_id: str | None = Field(min_length=1, max_length=100)
 
 
 class NewMessage(Input):
@@ -218,6 +218,7 @@ def context(
         "materials": material,
         "passages": passages,
         "topics": topics,
+        "previous_questions": previous_questions(conn, chat),
     }
 
 
@@ -302,15 +303,13 @@ def grade_attempt(conn: Connection[DictRow], llm: LLM, question: dict, row: dict
                 else "Not quite. Revisit the relevant rule and try again.",
             )
         else:
-            grade = Grade.model_validate(
-                llm.complete(
-                    "grade",
-                    {
-                        "question": question["public"],
-                        "rubric": question["rubric"],
-                        "answer": row["answer"],
-                    },
-                )
+            grade = llm.complete(
+                "grade",
+                {
+                    "question": question["public"],
+                    "rubric": question["rubric"],
+                    "answer": row["answer"],
+                },
             )
         graded = conn.execute(
             "UPDATE test_attempts SET grading_status='completed',result=%s,feedback=%s WHERE id=%s RETURNING *",
@@ -359,7 +358,7 @@ def react_to_attempt(
             "result": attempt["result"],
             "feedback": attempt["feedback"],
         }
-        reply = TutorReply.model_validate(llm.complete("tutor", payload))
+        reply = llm.complete("tutor", payload)
         row = conn.execute(
             "INSERT INTO chat_messages(id,chat_id,role,content,references_test_id,analytics_status) VALUES (%s,%s,'assistant',%s,%s,'completed') RETURNING *",
             (uid("msg"), chat["id"], reply.content, attempt["test_id"]),
@@ -392,17 +391,33 @@ def create_chat(
 
 
 @router.patch("/chats/{chat_id}/project", response_model=Chat)
-def reconnect_project(chat_id: str, body: ReconnectProject, request: Request, user: CurrentUser) -> dict:
+def update_chat_project(
+    chat_id: str, body: UpdateChatProject, request: Request, user: CurrentUser
+) -> dict:
     db = database(request)
     with generation_lock(db, "chat:" + chat_id) as conn:
         chat = owned_chat(conn, chat_id, user)
-        if not body.connection_id or not conn.execute(
-            "SELECT 1 FROM remote_projects WHERE id=%s AND user_id=%s", (body.connection_id, user["id"])
-        ).fetchone():
+        if (
+            body.connection_id
+            and not conn.execute(
+                "SELECT 1 FROM remote_projects WHERE id=%s AND user_id=%s",
+                (body.connection_id, user["id"]),
+            ).fetchone()
+        ):
             raise ApiError(404, "not_found", "Project not found.")
-        conn.execute("UPDATE chats SET connection_id=%s WHERE id=%s", (body.connection_id, chat_id))
+        previous_connection_id = chat["connection_id"]
+        conn.execute(
+            "UPDATE chats SET connection_id=%s WHERE id=%s",
+            (body.connection_id, chat_id),
+        )
         chat["connection_id"] = body.connection_id
-        request.app.state.project_context.update(conn, chat, user["id"])
+        if previous_connection_id != body.connection_id:
+            chat["project_events"] = []
+            conn.execute(
+                "UPDATE chats SET project_events=%s WHERE id=%s", (Jsonb([]), chat_id)
+            )
+        if body.connection_id:
+            request.app.state.project_context.update(conn, chat, user["id"])
         conn.commit()
         return chat
 
@@ -422,6 +437,23 @@ def list_chats(
             (subject_id, user["id"]),
         ).fetchall()
     return paginate(rows, limit, cursor, "chats:" + subject_id + ":" + user["id"])
+
+
+@router.delete("/chats/{chat_id}", status_code=204)
+def delete_chat(chat_id: str, request: Request, user: CurrentUser) -> Response:
+    db = database(request)
+    with db.connection() as conn:
+        owned_chat(conn, chat_id, user)
+    with generation_lock(db, "chat:" + chat_id) as conn:
+        owned_chat(conn, chat_id, user)
+        conn.execute(
+            "DELETE FROM test_attempts WHERE test_id IN (SELECT id FROM test_presentations WHERE chat_id=%s)",
+            (chat_id,),
+        )
+        conn.execute("DELETE FROM test_presentations WHERE chat_id=%s", (chat_id,))
+        conn.execute("DELETE FROM chats WHERE id=%s", (chat_id,))
+        conn.commit()
+    return Response(status_code=204)
 
 
 @router.get("/chats/{chat_id}/messages", response_model=Page[Message])
@@ -504,16 +536,15 @@ def send_message(
                 if chat["connection_id"]:
                     payload["project_events"] = request.app.state.project_context.update(conn, chat, user["id"])
                     conn.commit()
-                    result = from_thread.run(
+                    generated = from_thread.run(
                         request.app.state.project_tutor.reply,
                         chat["connection_id"], user["id"], payload,
                     )
                 else:
-                    result = request.app.state.llm.complete("tutor", payload)
-                generated = TutorReply.model_validate(result)
+                    generated = request.app.state.llm.complete("tutor", payload)
                 request.app.state.project_context.update(conn, chat, user["id"])
                 tests = []
-                for question in chat_questions(conn, chat, generated, candidates):
+                for question in chat_questions(conn, chat, generated, candidates, payload["previous_questions"]):
                     tests.append(present(conn, chat, question, {}, None))
                 primary_test = tests[0] if tests else None
                 reply = conn.execute(
@@ -542,8 +573,9 @@ def send_message(
                 )
                 if isinstance(exc, ValidationError):
                     logger.warning(
-                        "Tutor response schema validation failed error_types=%s",
+                        "Tutor response schema validation failed error_types=%s error_fields=%s",
                         [error["type"] for error in exc.errors(include_input=False, include_context=False)],
+                        [list(error["loc"]) for error in exc.errors(include_input=False, include_context=False)],
                     )
                 if isinstance(exc, ApiError) and exc.code.startswith("project_"):
                     raise
@@ -641,9 +673,7 @@ def new_test(
             if body.request:
                 payload["student_request"] = body.request
             try:
-                generated = GeneratedQuestion.model_validate(
-                    request.app.state.llm.complete("question", payload)
-                )
+                generated = request.app.state.llm.complete("question", payload)
                 if selected_topic and generated.topic_id != selected_topic:
                     raise ValueError("Wrong topic")
                 question = save_question(conn, chat["subject_id"], generated)

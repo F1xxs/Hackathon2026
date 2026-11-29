@@ -36,10 +36,18 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
             "id": "call1", "type": "function", "function": {"name": name, "arguments": arguments},
         }]}
 
-    async def test_cannot_read_another_users_connection(self) -> None:
-        self.completion.complete.return_value = {
-            "role": "assistant", "content": json.dumps({"content": "No project access", "question": None}),
+    def answer_message(self, content: str) -> dict:
+        return {
+            "role": "assistant",
+            "content": json.dumps({
+                "content": content,
+                "questions": [],
+                "teacher_question_ids": [],
+            }),
         }
+
+    async def test_cannot_read_another_users_connection(self) -> None:
+        self.completion.complete.return_value = self.answer_message("No project access")
         await self.tutor.reply("project", "other", {})
         self.session.list_tools.assert_not_awaited()
         self.session.call_tool.assert_not_awaited()
@@ -70,11 +78,12 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_tool_context_is_bounded(self) -> None:
         self.session.call_tool.return_value = CallToolResult(content=[TextContent(type="text", text="x" * 100000)])
-        self.completion.complete.side_effect = [self.tool_message(), {
-            "role": "assistant", "content": json.dumps({"content": "Answer", "question": None}),
-        }]
+        self.completion.complete.side_effect = [
+            self.tool_message(),
+            self.answer_message("Answer"),
+        ]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Answer")
+        self.assertEqual(result.content, "Answer")
         messages = self.completion.complete.call_args.args[0]
         self.assertLessEqual(len(messages[-1]["content"]), self.tutor.limits.max_result_chars)
         self.assertIn("truncated", messages[-1]["content"])
@@ -84,11 +93,11 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
             if tools:
                 self.registry.remove("project")
                 return self.tool_message()
-            return {"role": "assistant", "content": json.dumps({"content": "Project is offline", "question": None})}
+            return self.answer_message("Project is offline")
 
         self.completion.complete.side_effect = disconnect
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Project is offline")
+        self.assertEqual(result.content, "Project is offline")
         self.session.call_tool.assert_not_awaited()
         self.assertEqual(self.completion.complete.call_args.args[1], [])
         notices = [message for message in self.completion.complete.call_args.args[0]
@@ -96,31 +105,27 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(notices), 1)
 
     async def test_simple_message_does_not_read_or_discover_files(self) -> None:
-        self.completion.complete.return_value = {
-            "role": "assistant", "content": json.dumps({"content": "ok", "question": None}),
-        }
+        self.completion.complete.return_value = self.answer_message("ok")
         result = await self.tutor.reply("project", "owner", {"conversation": [{"role": "user", "content": "say ok"}]})
-        self.assertEqual(result["content"], "ok")
+        self.assertEqual(result.content, "ok")
         self.completion.complete.assert_awaited_once()
         self.session.list_tools.assert_not_awaited()
         self.session.call_tool.assert_not_awaited()
 
     async def test_unexecuted_tool_markup_is_not_shown_as_answer(self) -> None:
-        self.completion.complete.return_value = {
-            "role": "assistant", "content": json.dumps({
-                "content": '<tool_call>{"name":"read_file"}</tool_call>', "question": None,
-            }),
-        }
+        self.completion.complete.return_value = self.answer_message(
+            '<tool_call>{"name":"read_file"}</tool_call>'
+        )
         with self.assertRaises(ApiError) as raised:
             await self.tutor.reply("project", "owner", {})
         self.assertEqual(raised.exception.code, "llm_unavailable")
 
     async def test_round_budget_finishes_with_an_answer(self) -> None:
-        self.completion.complete.side_effect = [self.tool_message()] * 19 + [{
-            "role": "assistant", "content": json.dumps({"content": "Partial findings", "question": None}),
-        }]
+        self.completion.complete.side_effect = [self.tool_message()] * 19 + [
+            self.answer_message("Partial findings")
+        ]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Partial findings")
+        self.assertEqual(result.content, "Partial findings")
         self.assertEqual(self.session.call_tool.await_count, 19)
         self.assertEqual(self.completion.complete.await_count, 20)
         self.assertFalse(self.completion.complete.call_args.kwargs["allow_tools"])
@@ -131,11 +136,9 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
             {**self.tool_message()["tool_calls"][0], "id": f"call{index}"}
             for index in range(45)
         ]
-        self.completion.complete.side_effect = [message, {
-            "role": "assistant", "content": json.dumps({"content": "Findings", "question": None}),
-        }]
+        self.completion.complete.side_effect = [message, self.answer_message("Findings")]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Findings")
+        self.assertEqual(result.content, "Findings")
         self.assertEqual(self.session.call_tool.await_count, 40)
         messages = self.completion.complete.call_args.args[0]
         results = [item for item in messages if item["role"] == "tool"]
@@ -146,11 +149,12 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_context_budget_finishes_without_more_reads(self) -> None:
         self.tutor.limits = replace(self.tutor.limits, max_context_chars=32)
-        self.completion.complete.side_effect = [self.tool_message(), {
-            "role": "assistant", "content": json.dumps({"content": "Limited context", "question": None}),
-        }]
+        self.completion.complete.side_effect = [
+            self.tool_message(),
+            self.answer_message("Limited context"),
+        ]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Limited context")
+        self.assertEqual(result.content, "Limited context")
         self.session.call_tool.assert_awaited_once()
         messages = self.completion.complete.call_args.args[0]
         self.assertEqual(len(next(item["content"] for item in messages if item["role"] == "tool")), 32)
@@ -158,11 +162,11 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reading_deadline_reserves_final_answer_without_more_reads(self) -> None:
         self.tutor.limits = replace(self.tutor.limits, reading_seconds=0)
-        self.completion.complete.return_value = {
-            "role": "assistant", "content": json.dumps({"content": "Could not inspect files", "question": None}),
-        }
+        self.completion.complete.return_value = self.answer_message(
+            "Could not inspect files"
+        )
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result["content"], "Could not inspect files")
+        self.assertEqual(result.content, "Could not inspect files")
         self.session.call_tool.assert_not_awaited()
         self.assertFalse(self.completion.complete.call_args.kwargs["allow_tools"])
 
@@ -170,11 +174,15 @@ class ProjectTutorTests(unittest.IsolatedAsyncioTestCase):
         answer = "## Project overview\n\nSee `README.md`.\n\n```python\nprint('example')\n```"
         self.completion.complete.side_effect = [self.tool_message(), {"role": "assistant", "content": answer}]
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result, {"content": answer, "questions": []})
+        self.assertEqual(result.content, answer)
+        self.assertEqual(result.questions, [])
+        self.assertEqual(result.teacher_question_ids, [])
         self.session.call_tool.assert_awaited_once()
 
     async def test_plain_acknowledgment_does_not_need_json_or_file_reads(self) -> None:
         self.completion.complete.return_value = {"role": "assistant", "content": "ok"}
         result = await self.tutor.reply("project", "owner", {})
-        self.assertEqual(result, {"content": "ok", "questions": []})
+        self.assertEqual(result.content, "ok")
+        self.assertEqual(result.questions, [])
+        self.assertEqual(result.teacher_question_ids, [])
         self.session.call_tool.assert_not_awaited()

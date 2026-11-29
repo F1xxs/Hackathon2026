@@ -24,7 +24,7 @@ def test_tutor_request_uses_configured_persona(persona, marker):
             tutor_persona=persona,
         )
     )
-    llm.client.close()
+    llm.transport.client.close()
     requests = []
 
     def respond(request):
@@ -33,14 +33,18 @@ def test_tutor_request_uses_configured_persona(persona, marker):
             200,
             json={
                 "choices": [
-                    {"message": {"content": '{"content":"ok","question":null}'}}
+                    {
+                        "message": {
+                            "content": '{"content":"ok","questions":[],"teacher_question_ids":[]}'
+                        }
+                    }
                 ]
             },
         )
 
-    llm.client = httpx.Client(transport=httpx.MockTransport(respond))
+    llm.transport.client = httpx.Client(transport=httpx.MockTransport(respond))
     try:
-        assert llm.complete("tutor", {})["content"] == "ok"
+        assert llm.complete("tutor", {}).content == "ok"
         assert marker in requests[0]["messages"][0]["content"]
     finally:
         llm.close()
@@ -56,6 +60,6 @@ async def test_project_chat_uses_configured_persona(persona, marker):
         complete=AsyncMock(return_value={"role": "assistant", "content": "ok"})
     )
     tutor = ProjectTutor(ConnectionRegistry(), completion, persona=persona)
-    assert (await tutor.reply("offline-project", "owner", {}))["content"] == "ok"
+    assert (await tutor.reply("offline-project", "owner", {})).content == "ok"
     system = completion.complete.call_args.args[0][0]["content"]
     assert marker in system

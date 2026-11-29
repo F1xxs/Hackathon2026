@@ -90,22 +90,26 @@ def test_dashboard_metrics_periods_and_background_analysis(client, monkeypatch):
 
     def complete(self, task, payload):
         if task == "classify":
-            return {
-                "topic_name": "Derivatives",
-                "representative_question": "When should I use derivatives?",
-            }
+            from backend.schemas.llm import Classification
+
+            return Classification(
+                topic_name="Derivatives",
+                representative_question="When should I use derivatives?",
+            )
         if task == "insights":
-            return {
-                "summary": "Review derivatives.",
-                "topics_needing_attention": [
-                    {
-                        "topic_id": "topic_derivatives",
-                        "observation": "One incorrect first answer.",
-                        "suggested_action": "Practice the power rule.",
-                    }
+            from backend.schemas.llm import InsightItem, InsightText
+
+            return InsightText(
+                summary="Review derivatives.",
+                topics_needing_attention=[
+                    InsightItem(
+                        topic_id="topic_derivatives",
+                        observation="One incorrect first answer.",
+                        suggested_action="Practice the power rule.",
+                    )
                 ],
-                "topics_with_stronger_understanding": [],
-            }
+                topics_with_stronger_understanding=[],
+            )
         raise AssertionError(task)
 
     monkeypatch.setattr(LLM, "complete", complete)

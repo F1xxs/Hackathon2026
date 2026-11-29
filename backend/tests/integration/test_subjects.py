@@ -1,3 +1,5 @@
+import pytest
+
 from tests.helpers import enroll, login_as
 
 
@@ -109,6 +111,7 @@ def test_student_and_other_teacher_cannot_manage_subjects(client):
 
 def test_teacher_chat_keeps_student_conversations_private(client, monkeypatch):
     from backend.services.llm import LLM
+    from backend.schemas.llm import TutorReply
     from tests.helpers import chat, enroll
 
     student_id = login_as(client)
@@ -121,7 +124,11 @@ def test_teacher_chat_keeps_student_conversations_private(client, monkeypatch):
     assert created.status_code == 201
     teacher_chat = created.json()["id"]
     monkeypatch.setattr(
-        LLM, "complete", lambda *args: {"content": "A teaching hint.", "question": None}
+        LLM,
+        "complete",
+        lambda *args: TutorReply(
+            content="A teaching hint.", questions=[], teacher_question_ids=[]
+        ),
     )
     reply = client.post(
         f"/api/chats/{teacher_chat}/messages",
@@ -165,7 +172,10 @@ def test_teacher_cannot_view_another_teachers_dashboard(client):
         ).status_code
         == 404
     )
-def test_remove_failed_material_requires_owner_and_current_failed_status(client):
+
+
+@pytest.mark.parametrize("finished_status", ["failed", "ready"])
+def test_remove_material_requires_owner_and_finished_status(client, finished_status):
     teacher_id = login_as(client, "owner@example.edu", "teacher")
     subject_id = client.post("/api/subjects", json={"name": "Biology"}).json()["id"]
     document = client.post(
@@ -179,7 +189,7 @@ def test_remove_failed_material_requires_owner_and_current_failed_status(client)
     service = client.app.state.knowledge
     path = service.settings.storage_dir / document_id
     assert path.exists()
-    for status in ("queued", "processing", "ready"):
+    for status in ("queued", "processing"):
         with service.database.connection() as conn:
             conn.execute(
                 "UPDATE documents SET status=%s WHERE id=%s", (status, document_id)
@@ -187,7 +197,9 @@ def test_remove_failed_material_requires_owner_and_current_failed_status(client)
         assert client.delete(url).status_code == 409
         assert path.exists()
     with service.database.connection() as conn:
-        conn.execute("UPDATE documents SET status='failed' WHERE id=%s", (document_id,))
+        conn.execute(
+            "UPDATE documents SET status=%s WHERE id=%s", (finished_status, document_id)
+        )
     csrf = client.headers.pop("X-CSRF-Token")
     assert client.delete(url).status_code == 403
     client.headers["X-CSRF-Token"] = csrf

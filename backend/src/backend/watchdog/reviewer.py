@@ -11,6 +11,7 @@ from backend.schemas.watchdog import CodeCandidate, Verification, WatchdogProjec
 from backend.services.chat_completion import ChatCompletion
 from backend.services.project_budget import ProjectBudget
 from backend.services.project_toolbox import ProjectToolbox
+from backend.watchdog.limits import MAX_VERIFICATION_TOOL_CALLS
 
 
 class TriageDecision(BaseModel):
@@ -79,8 +80,8 @@ class WatchdogReviewer:
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)},
         ]
         limits = ProjectTutorLimits(
-            max_rounds=max(1, self.settings.watchdog_max_tool_calls + 1),
-            max_tool_calls=self.settings.watchdog_max_tool_calls,
+            max_rounds=MAX_VERIFICATION_TOOL_CALLS + 1,
+            max_tool_calls=MAX_VERIFICATION_TOOL_CALLS,
             max_context_chars=self.settings.watchdog_max_context_chars,
             max_result_chars=min(8000, self.settings.watchdog_max_context_chars),
             timeout_seconds=self.settings.watchdog_timeout_seconds,

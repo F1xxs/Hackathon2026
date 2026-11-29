@@ -1,3 +1,4 @@
+from backend.schemas.llm import ExtractedQuestions, GeneratedQuestion, TutorReply
 from backend.services.llm import LLM
 from backend.workers.indexer import IndexWorker
 from tests.helpers import ADMIN, chat, enroll, login_as
@@ -15,7 +16,11 @@ def test_chat_messages_are_saved_once_and_scoped_to_owner(client, monkeypatch):
     def complete(self, task, payload):
         calls.append((task, payload))
         if task == "tutor":
-            return {"content": "What does the power rule tell you?", "question": None}
+            return TutorReply(
+                content="What does the power rule tell you?",
+                questions=[],
+                teacher_question_ids=[],
+            )
         raise AssertionError(task)
 
     monkeypatch.setattr(LLM, "complete", complete)
@@ -61,7 +66,9 @@ def test_provider_failure_preserves_prompt_and_concurrent_generation_conflicts(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"content": "Try the power rule.", "question": None},
+        lambda *args: TutorReply(
+            content="Try the power rule.", questions=[], teacher_question_ids=[]
+        ),
     )
     assert client.post(url, json=body).status_code == 201
     assert len(client.get(url).json()["items"]) == 2
@@ -95,14 +102,18 @@ def test_tutor_retrieves_only_subject_material_and_preserves_prompt(
             passages = "\n".join(p["text"] for p in payload["passages"])
             assert "SUBJECT_MATERIAL" in passages
             assert "PRIVATE_OTHER_SUBJECT" not in passages
-            return {"questions": []}
+            return ExtractedQuestions(questions=[])
         assert task == "tutor"
         material = "\n".join(payload["materials"])
         assert "SUBJECT_MATERIAL" in material
         assert "PRIVATE_OTHER_SUBJECT" not in material
         assert "[document:" in material
         assert payload["conversation"][-1]["content"] == "  Explain cats\n"
-        return {"content": "Let us work through it.", "question": None}
+        return TutorReply(
+            content="Let us work through it.",
+            questions=[],
+            teacher_question_ids=[],
+        )
 
     monkeypatch.setattr(LLM, "complete", complete)
     body = {"content": "  Explain cats\n", "client_message_id": "preserve"}
@@ -133,7 +144,11 @@ def test_automatic_question_is_saved_atomically_and_keys_stay_private(
     monkeypatch.setattr(
         LLM,
         "complete",
-        lambda *args: {"content": "Try this question.", "questions": [question]},
+        lambda *args: TutorReply(
+            content="Try this question.",
+            questions=[GeneratedQuestion.model_validate(question)],
+            teacher_question_ids=[],
+        ),
     )
     result = client.post(
         f"/api/chats/{cid}/messages",
@@ -199,3 +214,61 @@ def test_chat_pagination_rejects_invalid_and_wrong_scope_cursors(client):
         == 422
     )
     assert client.get("/api/subjects", params={"cursor": "garbage"}).status_code == 422
+
+
+def test_delete_chat_requires_owner_csrf_and_removes_practice_history(
+    client, monkeypatch
+):
+    from backend.core.helpers import generation_lock
+    from tests.helpers import material_question
+
+    user = login_as(client)
+    enroll(client, user)
+    cid = chat(client)
+    kept = chat(client)
+    material_question(client)
+    monkeypatch.setattr(
+        LLM, "complete", lambda *args: TutorReply(content="Keep practising.", questions=[], teacher_question_ids=[])
+    )
+    test = client.post(
+        f"/api/chats/{cid}/tests", json={"client_request_id": "delete-practice"}
+    )
+    assert test.status_code == 201, test.text
+    test_id = test.json()["test_id"]
+    attempt = client.post(
+        f"/api/chats/{cid}/tests/{test_id}/attempts",
+        json={
+            "client_attempt_id": "delete-attempt",
+            "answer": {"selected_option_id": "b"},
+        },
+    )
+    assert attempt.status_code == 201, attempt.text
+    url = f"/api/chats/{cid}"
+    csrf = client.headers.pop("X-CSRF-Token")
+    assert client.delete(url).status_code == 403
+    client.headers["X-CSRF-Token"] = csrf
+    login_as(client, "other@example.edu")
+    assert client.delete(url).status_code == 404
+    login_as(client)
+    with generation_lock(client.app.state.knowledge.database, "chat:" + cid):
+        assert client.delete(url).status_code == 409
+    assert client.delete(url).status_code == 204
+    assert [
+        row["id"] for row in client.get("/api/subjects/sub_math/chats").json()["items"]
+    ] == [kept]
+    assert client.get(f"{url}/messages").status_code == 404
+    assert client.get(f"{url}/tests/{test_id}").status_code == 404
+    assert client.delete(url).status_code == 404
+    with client.app.state.knowledge.database.connection() as conn:
+        assert (
+            conn.execute(
+                "SELECT 1 FROM chat_messages WHERE chat_id=%s", (cid,)
+            ).fetchone()
+            is None
+        )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM test_attempts WHERE test_id=%s", (test_id,)
+            ).fetchone()
+            is None
+        )

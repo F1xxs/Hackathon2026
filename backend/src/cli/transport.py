@@ -8,7 +8,7 @@ from mcp.types import JSONRPCMessage
 from websockets.asyncio.client import ClientConnection
 
 
-CUSTOM_EVENTS = {"tutor_hint", "clear_hint"}
+CUSTOM_EVENTS = {"clear_hint", "tutor_hint", "watchdog_status"}
 
 
 def custom_event(data: str | bytes) -> dict[str, Any] | None:
@@ -23,8 +23,12 @@ def custom_event(data: str | bytes) -> dict[str, Any] | None:
 
 @asynccontextmanager
 async def websocket_transport(websocket: ClientConnection):
-    incoming_send, incoming_receive = anyio.create_memory_object_stream[SessionMessage](16)
-    outgoing_send, outgoing_receive = anyio.create_memory_object_stream[SessionMessage](16)
+    incoming_send, incoming_receive = anyio.create_memory_object_stream[SessionMessage](
+        16
+    )
+    outgoing_send, outgoing_receive = anyio.create_memory_object_stream[SessionMessage](
+        16
+    )
     event_send, event_receive = anyio.create_memory_object_stream[dict[str, Any]](64)
     send_lock = anyio.Lock()
 
@@ -38,7 +42,9 @@ async def websocket_transport(websocket: ClientConnection):
                     if event is not None:
                         await event_send.send(event)
                         continue
-                    await incoming_send.send(SessionMessage(JSONRPCMessage.model_validate_json(data)))
+                    await incoming_send.send(
+                        SessionMessage(JSONRPCMessage.model_validate_json(data))
+                    )
         finally:
             await event_send.aclose()
             await incoming_send.aclose()
@@ -48,7 +54,11 @@ async def websocket_transport(websocket: ClientConnection):
             async with outgoing_receive:
                 async for message in outgoing_receive:
                     async with send_lock:
-                        await websocket.send(message.message.model_dump_json(by_alias=True, exclude_none=True))
+                        await websocket.send(
+                            message.message.model_dump_json(
+                                by_alias=True, exclude_none=True
+                            )
+                        )
         finally:
             await outgoing_receive.aclose()
 

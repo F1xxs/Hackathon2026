@@ -6,14 +6,14 @@ import type { Chat, Subject } from '../study-data'
 import { useChatActions } from './useChatActions'
 import { useProjects } from './useProjects'
 
-export function useWorkspace(chatId: string | undefined, role: 'student' | 'teacher', csrfToken: string, route: string) {
+export function useWorkspace(chatId: string | undefined, role: 'student' | 'teacher', route: string) {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [chats, setChats] = useState<Chat[]>([])
   const [loading, setLoading] = useState(true)
   const [loadedChatId, setLoadedChatId] = useState<string | null>(null)
   const [workspaceError, setWorkspaceError] = useState('')
   const [historyError, setHistoryError] = useState<{ chatId: string; message: string } | null>(null)
-  const actions = useChatActions(chatId ?? route, csrfToken, setChats)
+  const actions = useChatActions(chatId ?? route, setChats)
   const projects = useProjects()
 
   useEffect(() => {

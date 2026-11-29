@@ -233,7 +233,8 @@ class WatchdogStore:
         return (
             f"Please help me review this code hint at {location}.\n\n"
             f"{row['message']}\n\n"
-            "Explain whether this is a real issue and, if so, how I should fix it."
+            "Help me investigate this myself. Ask one focused question about the behavior or "
+            "design assumption I should examine. Do not give me the implementation or full fix."
         )
 
     @staticmethod

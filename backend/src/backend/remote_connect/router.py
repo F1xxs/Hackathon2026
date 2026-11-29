@@ -10,16 +10,23 @@ from pydantic import ValidationError
 
 from backend.remote_connect.connection import RemoteConnection
 from backend.remote_connect.auth import CurrentUser, authenticate_user
-from backend.remote_connect.models import ConnectionInfo, ProjectInfo, RegisterConnection
+from backend.remote_connect.models import (
+    ConnectionInfo,
+    ProjectInfo,
+    RegisterConnection,
+)
 from backend.core.helpers import database
 from backend.remote_connect.registry import ConnectionRegistry
 from backend.remote_connect.transport import websocket_transport
 from backend.api.accounts import CurrentUser as BrowserUser
+from backend.watchdog.settings_store import WatchdogSettingsStore
 
 logger = logging.getLogger(__name__)
 
 
-def create_router(registry: ConnectionRegistry) -> APIRouter:
+def create_router(
+    registry: ConnectionRegistry, watchdog_settings: WatchdogSettingsStore
+) -> APIRouter:
     router = APIRouter(prefix="/api/remote-connect", tags=["remote-connect"])
 
     @router.get("/projects")
@@ -29,7 +36,12 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                 "SELECT id,name,connected_at FROM remote_projects WHERE user_id=%s ORDER BY connected_at DESC,id",
                 (user["id"],),
             ).fetchall()
-        return [ProjectInfo(**row, connected=registry.get_for(row["id"], user["id"]) is not None) for row in rows]
+        return [
+            ProjectInfo(
+                **row, connected=registry.get_for(row["id"], user["id"]) is not None
+            )
+            for row in rows
+        ]
 
     @router.get("/connections")
     async def list_connections(user_id: CurrentUser) -> list[ConnectionInfo]:
@@ -64,20 +76,48 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
 
             def remember_project() -> bool:
                 with websocket.app.state.knowledge.database.connection() as conn:
-                    return conn.execute(
-                        """INSERT INTO remote_projects(id,user_id,device_id,name) VALUES (%s,%s,%s,%s)
+                    return (
+                        conn.execute(
+                            """INSERT INTO remote_projects(id,user_id,device_id,name) VALUES (%s,%s,%s,%s)
                         ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,device_id=EXCLUDED.device_id,connected_at=now()
                         WHERE remote_projects.user_id=EXCLUDED.user_id RETURNING id""",
-                        (connection_id, user_id, user.get("device_id"), registration.name),
-                    ).fetchone() is not None
+                            (
+                                connection_id,
+                                user_id,
+                                user.get("device_id"),
+                                registration.name,
+                            ),
+                        ).fetchone()
+                        is not None
+                    )
 
             if not await run_in_threadpool(remember_project):
-                await websocket.close(code=1008, reason="Project belongs to another account")
+                await websocket.close(
+                    code=1008, reason="Project belongs to another account"
+                )
                 return
-            await websocket.send_json({"type": "connected", "connection_id": connection_id, "session_id": session_id})
+            watchdog = await run_in_threadpool(
+                watchdog_settings.settings, connection_id, user_id
+            )
+            await websocket.send_json(
+                {
+                    "type": "connected",
+                    "connection_id": connection_id,
+                    "session_id": session_id,
+                    "watchdog_enabled": watchdog.enabled,
+                }
+            )
             async with (
-                websocket_transport(websocket) as (read, write, events, send_event, disconnected),
-                ClientSession(read, write, read_timeout_seconds=timedelta(seconds=15)) as session,
+                websocket_transport(websocket) as (
+                    read,
+                    write,
+                    events,
+                    send_event,
+                    disconnected,
+                ),
+                ClientSession(
+                    read, write, read_timeout_seconds=timedelta(seconds=15)
+                ) as session,
             ):
                 with anyio.fail_after(10):
                     await session.initialize()
@@ -87,12 +127,18 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                     name=registration.name,
                     connected_at=datetime.now(UTC),
                 )
+
                 async def disconnect() -> None:
                     await websocket.close(code=1008, reason="CLI access revoked")
 
                 remote = RemoteConnection(
-                    info=info, user_id=user_id, session=session, tools=definitions.tools,
-                    device_id=user.get("device_id"), expires_at=user["expires_at"], disconnect=disconnect,
+                    info=info,
+                    user_id=user_id,
+                    session=session,
+                    tools=definitions.tools,
+                    device_id=user.get("device_id"),
+                    expires_at=user["expires_at"],
+                    disconnect=disconnect,
                     send_event=send_event,
                     session_id=session_id,
                 )
@@ -103,10 +149,18 @@ def create_router(registry: ConnectionRegistry) -> APIRouter:
                     async with events:
                         async for event in events:
                             try:
-                                await websocket.app.state.watchdog.handle_event(remote, user, event)
+                                await websocket.app.state.watchdog.handle_event(
+                                    remote, user, event
+                                )
                             except (ValidationError, ValueError) as exc:
-                                fields = [error["loc"] for error in exc.errors()] if isinstance(exc, ValidationError) else []
-                                logger.warning("Remote bridge event rejected fields=%s", fields)
+                                fields = (
+                                    [error["loc"] for error in exc.errors()]
+                                    if isinstance(exc, ValidationError)
+                                    else []
+                                )
+                                logger.warning(
+                                    "Remote bridge event rejected fields=%s", fields
+                                )
 
                 async def keepalive() -> None:
                     while not disconnected.is_set():

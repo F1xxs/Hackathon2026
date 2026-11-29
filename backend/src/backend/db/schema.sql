@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS remote_projects (
 
 CREATE TABLE IF NOT EXISTS watchdog_project_settings (
     project_id text PRIMARY KEY REFERENCES remote_projects(id) ON DELETE CASCADE,
-    enabled boolean NOT NULL DEFAULT true,
+    enabled boolean NOT NULL DEFAULT false,
     triage_model text NOT NULL DEFAULT '',
     cooldown_seconds double precision NOT NULL DEFAULT 30 CHECK (cooldown_seconds >= 0 AND cooldown_seconds <= 600),
     updated_at timestamptz NOT NULL DEFAULT now()

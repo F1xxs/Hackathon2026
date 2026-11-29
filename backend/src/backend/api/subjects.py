@@ -69,7 +69,7 @@ def list_materials(
 
 
 @router.delete("/{subject_id}/materials/{document_id}", status_code=204)
-def remove_failed_material(
+def remove_material(
     subject_id: str,
     document_id: UUID,
     request: Request,
@@ -78,5 +78,5 @@ def remove_failed_material(
 ) -> Response:
     with database(request).connection() as conn:
         subject = subject_access(conn, subject_id, user, "teacher")
-    service.delete(document_id, collection=subject["collection"], failed_only=True)
+    service.delete(document_id, collection=subject["collection"], finished_only=True)
     return Response(status_code=204)

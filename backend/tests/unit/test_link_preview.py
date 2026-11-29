@@ -10,10 +10,13 @@ from backend.core.config import Settings
 from backend.main import create_app
 from backend.services import extraction
 
+PREVIEW_TEXT_LIMIT = 1000
+
 
 @pytest.fixture
 def preview_client(monkeypatch):
-    app = create_app(Settings(_env_file=None, max_text_chars=1000))
+    monkeypatch.setattr(materials, "MAX_EXTRACTED_TEXT_CHARS", PREVIEW_TEXT_LIMIT)
+    app = create_app(Settings(_env_file=None))
     monkeypatch.setattr(
         accounts,
         "session_user",
@@ -42,7 +45,7 @@ def test_preview_returns_content_without_saving(preview_client, monkeypatch):
     fetch.assert_called_once_with("https://example.com/lesson")
 
 
-@pytest.mark.parametrize("content", [" \n", "x" * 1001])
+@pytest.mark.parametrize("content", [" \n", "x" * (PREVIEW_TEXT_LIMIT + 1)])
 def test_preview_rejects_empty_or_excessive_text(preview_client, monkeypatch, content):
     monkeypatch.setattr(materials, "fetch_link_page", lambda url: ("", content))
     response = preview_client.post(

@@ -8,7 +8,7 @@ HASH_PATTERN = r"^[a-f0-9]{64}$"
 
 
 class WatchdogProjectSettings(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     triage_model: str = Field(default="", max_length=200)
     cooldown_seconds: float = Field(default=30, ge=0, le=600)
 

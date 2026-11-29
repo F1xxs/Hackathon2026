@@ -22,7 +22,6 @@ async def test_workers_respect_concurrency_limits(limit):
     settings = WatchdogSettings(
         watchdog_workers=3,
         watchdog_max_concurrent_per_project=1 if limit == "project" else 3,
-        watchdog_max_concurrent_per_file=1,
     )
     scheduler = ReviewScheduler(settings)
     started, release = asyncio.Event(), asyncio.Event()
