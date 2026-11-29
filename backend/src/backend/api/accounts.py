@@ -59,7 +59,7 @@ class Register(Login):
 
 
 class CreateSubject(Input):
-    name: str = Field(min_length=1, max_length=150)
+    name: str = Field(min_length=1, max_length=30)
 
 
 class JoinSubject(Input):

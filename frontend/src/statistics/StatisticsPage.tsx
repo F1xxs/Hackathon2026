@@ -12,12 +12,11 @@ import {
 import {
   browserTimezone,
   formatDateTime,
-  periodForWeeks,
   previousPeriod,
-  weekOptions,
   weekPeriods,
-  type WeekCount,
 } from './format'
+import { DateRangeFilter } from './DateRangeFilter'
+import { recentPeriod } from './dateRange'
 import { ActivitySection } from './sections/ActivitySection'
 import { ClustersSection } from './sections/ClustersSection'
 import { InsightsSection } from './sections/InsightsSection'
@@ -26,7 +25,7 @@ import { TestQuestionsSection } from './sections/TestQuestionsSection'
 import { TestsSection } from './sections/TestsSection'
 import { TopicsSection } from './sections/TopicsSection'
 import { WeeklyResultsSection, type WeekResult } from './sections/WeeklyResultsSection'
-import type { AnalyticsResponse, Dashboard, Insights, Rate, StatsQuery, Subject } from './types'
+import type { AnalyticsResponse, Dashboard, Insights, Rate, StatsQuery, Subject, Period } from './types'
 
 const INSIGHTS_FIRST_POLL_MS = 2_000
 const INSIGHTS_MAX_POLL_MS = 5_000
@@ -46,7 +45,7 @@ export function StatisticsPage() {
   const [subjectsState, setSubjectsState] = useState<SubjectsState>({ status: 'loading' })
   const [subjectsAttempt, setSubjectsAttempt] = useState(0)
   const [chosenId, setChosenId] = useState<string | null>(subjectFromUrl)
-  const [weeks, setWeeks] = useState<WeekCount>(5)
+  const [period, setPeriod] = useState<Period>(() => recentPeriod(30))
   const [tab, setTab] = useState<Tab>('overview')
 
   useEffect(() => {
@@ -110,19 +109,7 @@ export function StatisticsPage() {
                 Tests &amp; topics
               </TabButton>
             </div>
-            <label className="stats-dropdown">
-              <span className="visually-hidden">Period</span>
-              <select
-                value={weeks}
-                onChange={(event) => setWeeks(Number(event.target.value) as WeekCount)}
-              >
-                {weekOptions.map((count) => (
-                  <option key={count} value={count}>
-                    Last {count} weeks
-                  </option>
-                ))}
-              </select>
-            </label>
+            <DateRangeFilter period={period} onChange={setPeriod} />
           </div>
         </header>
 
@@ -149,7 +136,7 @@ export function StatisticsPage() {
 
         {subject && (
           // A new key per subject resets filters, lists, and loaded data.
-          <SubjectDashboard key={subject.id} subjectId={subject.id} weeks={weeks} tab={tab} />
+          <SubjectDashboard key={subject.id} subjectId={subject.id} period={period} tab={tab} />
         )}
       </div>
     </div>
@@ -179,11 +166,11 @@ interface Keyed<T> {
 
 interface SubjectDashboardProps {
   subjectId: string
-  weeks: WeekCount
+  period: Period
   tab: Tab
 }
 
-function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
+function SubjectDashboard({ subjectId, period, tab }: SubjectDashboardProps) {
   const [reloadKey, setReloadKey] = useState(0)
   const [result, setResult] = useState<Keyed<LoadState> | null>(null)
   const [trend, setTrend] = useState<Keyed<Trend | 'error'> | null>(null)
@@ -192,13 +179,13 @@ function SubjectDashboard({ subjectId, weeks, tab }: SubjectDashboardProps) {
   const query = useMemo<StatsQuery>(
     () => ({
       subjectId,
-      period: periodForWeeks(weeks),
+      period,
       bucket: 'week',
       timezone: browserTimezone(),
     }),
-    [subjectId, weeks],
+    [subjectId, period],
   )
-  const requestKey = `${weeks}|${reloadKey}`
+  const requestKey = `${period.from}|${period.to}|${reloadKey}`
 
   useEffect(() => {
     const controller = new AbortController()

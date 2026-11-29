@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
 
 class SubjectInput(Input):
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=30)
 
 
 class JoinCode(BaseModel):

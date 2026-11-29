@@ -142,6 +142,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
     setError('')
     setNotice('')
     if (!name.trim()) { setError('Enter a subject name.'); nameRef.current?.focus(); return }
+    if (name.trim().length > 30) { setError('Use no more than 30 characters for the subject name.'); nameRef.current?.focus(); return }
     if ((text.trim() || textTitle.trim()) && (!text.trim() || !textTitle.trim())) {
       setMode('text'); setError('Add both a title and some text for your notes.'); return
     }
@@ -203,7 +204,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
         {saved?.joinCode && <p className="join-code-banner">Share this join code with students: <strong>{saved.joinCode}</strong></p>}
         <fieldset className="editor-fields" disabled={pending}>
           <label htmlFor="subject-name">Subject name</label>
-          <input ref={nameRef} id="subject-name" name="subject-name" value={name} maxLength={200} autoComplete="off" onChange={event => setName(event.target.value)} required placeholder="e.g. Biology" />
+          <input ref={nameRef} id="subject-name" name="subject-name" value={name} maxLength={30} autoComplete="off" onChange={event => setName(event.target.value)} required placeholder="e.g. Biology" />
           <section className="subject-sources" aria-labelledby="source-files-title">
             <h3 id="source-files-title">Knowledge sources</h3>
             <p className="editor-description">Combine files, pasted text and website content in one submission.</p>
