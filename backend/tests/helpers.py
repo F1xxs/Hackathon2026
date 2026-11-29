@@ -46,7 +46,7 @@ def enroll(client, user_id):
             (password_hash("correct-password-123"),),
         )
         conn.execute(
-            "INSERT INTO subjects VALUES ('sub_math','Calculus','teacher_1','sub_math') ON CONFLICT DO NOTHING"
+            "INSERT INTO subjects(id,name,teacher_id,collection,join_code) VALUES ('sub_math','Calculus','teacher_1','sub_math','MATHAA') ON CONFLICT DO NOTHING"
         )
         conn.execute(
             "INSERT INTO memberships VALUES ('sub_math',%s) ON CONFLICT DO NOTHING",

@@ -41,6 +41,8 @@ export interface Message {
   content: string
   created_at: string
   test: PublicQuestion | null
+  /** test_id of the question this message is explaining/reacting to, if any. */
+  references_test_id: string | null
 }
 
 export interface TutorResponse {
@@ -55,12 +57,18 @@ export type SourcePreference = 'auto' | 'course_material' | 'ai_generated'
 export type GradingStatus = 'pending' | 'completed' | 'failed'
 export type AttemptResult = 'correct' | 'incorrect' | 'partially_correct' | null
 
+export interface AttemptAnswer {
+  selected_option_id: string | null
+  text: string | null
+}
+
 export interface Attempt {
   attempt_id: string
   test_id: string
   question_id: string
   question_version: number
   attempt_number: number
+  answer: AttemptAnswer
   submitted_at: string
   grading_status: GradingStatus
   result: AttemptResult

@@ -116,14 +116,17 @@ class SeedService:
                 ).fetchone():
                     raise ValueError("Subject owner must be a teacher")
                 conn.execute(
-                    """INSERT INTO subjects VALUES (%s,%s,%s,%s)
+                    """INSERT INTO subjects(id,name,teacher_id,collection,join_code)
+                    VALUES (%s,%s,%s,%s,%s)
                     ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,
-                    teacher_id=EXCLUDED.teacher_id,collection=EXCLUDED.collection""",
+                    teacher_id=EXCLUDED.teacher_id,collection=EXCLUDED.collection,
+                    join_code=EXCLUDED.join_code""",
                     (
                         subject.id,
                         subject.name,
                         subject.teacher_id,
                         subject.collection,
+                        subject.join_code,
                     ),
                 )
             for member in data.memberships:

@@ -11,11 +11,27 @@ CREATE TABLE IF NOT EXISTS auth_limits (
 );
 CREATE TABLE IF NOT EXISTS subjects (
     id text PRIMARY KEY, name text NOT NULL, teacher_id text NOT NULL REFERENCES app_users(id),
-    collection text NOT NULL UNIQUE
+    collection text NOT NULL UNIQUE, join_code text NOT NULL
 );
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS join_code text;
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS analytics_cleared_before timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS subjects_join_code ON subjects(join_code);
+DO $$
+DECLARE subject_row record;
+BEGIN
+    FOR subject_row IN SELECT id FROM subjects WHERE join_code IS NULL LOOP
+        LOOP
+            BEGIN
+                UPDATE subjects SET join_code=upper(substr(md5(random()::text), 1, 6))
+                WHERE id=subject_row.id;
+                EXIT;
+            EXCEPTION WHEN unique_violation THEN
+                NULL;
+            END;
+        END LOOP;
+    END LOOP;
+END $$;
+ALTER TABLE subjects ALTER COLUMN join_code SET NOT NULL;
 CREATE TABLE IF NOT EXISTS memberships (
     subject_id text REFERENCES subjects(id) ON DELETE CASCADE,
     user_id text REFERENCES app_users(id) ON DELETE CASCADE, PRIMARY KEY(subject_id,user_id)
@@ -59,6 +75,7 @@ CREATE TABLE IF NOT EXISTS test_presentations (
     FOREIGN KEY(question_id,question_version) REFERENCES practice_questions(id,version),
     UNIQUE(chat_id,client_request_id)
 );
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS references_test_id text REFERENCES test_presentations(id);
 CREATE TABLE IF NOT EXISTS test_attempts (
     id text PRIMARY KEY, test_id text NOT NULL REFERENCES test_presentations(id),
     user_id text NOT NULL REFERENCES app_users(id), question_id text NOT NULL, question_version integer NOT NULL,
