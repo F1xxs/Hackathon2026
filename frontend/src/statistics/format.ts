@@ -34,21 +34,6 @@ export function formatDateTime(iso: string): string {
   })
 }
 
-export const weekOptions = [4, 5, 8] as const
-export type WeekCount = (typeof weekOptions)[number]
-
-/**
- * The last `weeks` calendar weeks including the current one, from Monday at
- * local midnight (inclusive) to next Monday (exclusive).
- */
-export function periodForWeeks(weeks: number, now = new Date()): Period {
-  const mondayOffset = (now.getDay() + 6) % 7
-  const nextMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset + 7)
-  const from = new Date(nextMonday)
-  from.setDate(from.getDate() - weeks * 7)
-  return { from: from.toISOString(), to: nextMonday.toISOString() }
-}
-
 /** The period of the same length that ends where `period` starts. */
 export function previousPeriod(period: Period): Period {
   const from = new Date(period.from)
