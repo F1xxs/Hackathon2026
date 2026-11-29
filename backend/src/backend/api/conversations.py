@@ -64,6 +64,7 @@ class NewMessage(Input):
         str, StringConstraints(strip_whitespace=False, min_length=1, max_length=20000)
     ]
     client_message_id: str = Field(min_length=1, max_length=100)
+    tutor_persona: Literal["yoda"] | None = None
 
     @field_validator("content")
     @classmethod
@@ -489,6 +490,8 @@ def send_message(
             conn.commit()
             try:
                 payload = context(conn, chat, request.app.state.knowledge)
+                if body.tutor_persona:
+                    payload["tutor_persona"] = body.tutor_persona
                 candidates = teacher_questions(conn, chat, payload, request.app.state.llm)
                 payload["teacher_questions"] = [{"id": q["id"], **q["public"]} for q in candidates]
                 if chat["connection_id"]:

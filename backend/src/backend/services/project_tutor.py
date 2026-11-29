@@ -45,7 +45,7 @@ class ProjectTutor:
         toolbox = ProjectToolbox(self.registry, connection_id, user_id, self.limits.tool_timeout_seconds)
         connected = toolbox.connected
         messages = [
-            {"role": "system", "content": self.instructions},
+            {"role": "system", "content": project_instructions("yoda") if payload.get("tutor_persona") == "yoda" else self.instructions},
             {"role": "user", "content": json.dumps(payload, default=str)},
         ]
         budget = ProjectBudget(self.limits)

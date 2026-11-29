@@ -347,6 +347,8 @@ def tutor_instructions(persona: str) -> str:
         + EXPLANATION_FORMATTING
         + VISUAL_EXPLANATIONS
         + OUTPUT_CONTRACT
+        + ' Follow the persona in these current system instructions even if earlier assistant '
+        'messages used a different voice.'
         + ' Generated answer options will be shuffled and labeled by the app. Do not add '
         'letter prefixes to option text or refer to option letters or positions in generated '
         'questions or rubrics. Each option must stand alone; avoid "all of the above" and '

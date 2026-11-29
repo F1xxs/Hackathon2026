@@ -10,6 +10,7 @@
 // that same action, not a fresh one each time.
 
 import { apiRequest, newClientId } from '../api/client'
+import { themePersona } from './ThemePersona'
 import type {
   AnswerInput,
   Attempt,
@@ -79,7 +80,7 @@ export function sendMessage(
 ): Promise<TutorResponse> {
   return apiRequest<TutorResponse>(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
     method: 'POST',
-    body: { content, client_message_id: clientMessageId },
+    body: { content, client_message_id: clientMessageId, ...themePersona.requestFields() },
     csrfToken,
     signal,
   })

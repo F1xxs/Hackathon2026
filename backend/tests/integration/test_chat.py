@@ -4,6 +4,30 @@ from backend.workers.indexer import IndexWorker
 from tests.helpers import ADMIN, chat, enroll, login_as
 
 
+def test_yoda_override_applies_only_to_the_request_that_supplies_it(client, monkeypatch):
+    enroll(client, login_as(client))
+    cid = chat(client)
+    personas = []
+
+    def complete(self, task, payload):
+        assert task == "tutor"
+        personas.append(payload.get("tutor_persona"))
+        return TutorReply(content="Ready to study.", questions=[], teacher_question_ids=[])
+
+    monkeypatch.setattr(LLM, "complete", complete)
+    url = f"/api/chats/{cid}/messages"
+    response = client.post(url, json={
+        "content": "Hello", "client_message_id": "yoda", "tutor_persona": "yoda"
+    })
+    assert response.status_code == 201, response.text
+    response = client.post(url, json={"content": "Hello again", "client_message_id": "normal"})
+    assert response.status_code == 201, response.text
+    assert personas == ["yoda", None]
+    assert client.post(url, json={
+        "content": "Hello", "client_message_id": "invalid", "tutor_persona": "other"
+    }).status_code == 422
+
+
 def test_chat_messages_are_saved_once_and_scoped_to_owner(client, monkeypatch):
     user = login_as(client)
     enroll(client, user)

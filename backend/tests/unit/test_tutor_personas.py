@@ -1,6 +1,6 @@
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -63,3 +63,29 @@ async def test_project_chat_uses_configured_persona(persona, marker):
     assert (await tutor.reply("offline-project", "owner", {})).content == "ok"
     system = completion.complete.call_args.args[0][0]["content"]
     assert marker in system
+
+
+def test_temporary_yoda_override_does_not_change_the_shared_tutor_persona():
+    settings = Settings(_env_file=None, tutor_persona="sarcastic")
+    transport = Mock()
+    transport.complete.return_value = '{"content":"ok","questions":[],"teacher_question_ids":[]}'
+    llm = LLM(settings, transport=transport)
+
+    llm.complete("tutor", {"tutor_persona": "yoda"})
+    assert "Master Yoda" in transport.complete.call_args.args[0][0]["content"]
+    llm.complete("tutor", {})
+    assert "Ramsbottom" in transport.complete.call_args.args[0][0]["content"]
+    assert settings.tutor_persona == "sarcastic"
+
+
+@pytest.mark.anyio
+async def test_temporary_yoda_override_does_not_change_the_shared_project_tutor():
+    completion = SimpleNamespace(
+        complete=AsyncMock(return_value={"role": "assistant", "content": "ok"})
+    )
+    tutor = ProjectTutor(ConnectionRegistry(), completion, persona="sarcastic")
+
+    await tutor.reply("offline-project", "owner", {"tutor_persona": "yoda"})
+    assert "Master Yoda" in completion.complete.call_args.args[0][0]["content"]
+    await tutor.reply("offline-project", "owner", {})
+    assert "Ramsbottom" in completion.complete.call_args.args[0][0]["content"]

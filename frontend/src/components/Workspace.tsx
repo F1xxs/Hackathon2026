@@ -20,6 +20,7 @@ import ReconnectProject from './ReconnectProject'
 import ProjectHints from '../watchdog/ProjectHints'
 import { HintPromotion } from '../watchdog/HintPromotion'
 import { keepFocusInDialog } from '../lib/dialog'
+import { themePersona } from '../tutor/ThemePersona'
 
 const AnalyticsPage = lazy(() => import('../statistics/StatisticsPage').then(module => ({ default: module.StatisticsPage })))
 
@@ -208,7 +209,15 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
 
   if (loading) return <main className="auth-loading" role="status">Loading your workspace…</main>
 
-  return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}>
+  return <div className={`app-layout${sidebarHidden ? ' sidebar-hidden' : ''}`}
+    onClickCapture={event => {
+      if (!(event.target instanceof Element && event.target.closest('.theme-toggle'))) themePersona.interrupt()
+    }}
+    onKeyDownCapture={event => {
+      if (!(event.target instanceof Element && event.target.closest('.theme-toggle') && (event.key === 'Enter' || event.key === ' '))) themePersona.interrupt()
+    }}
+    onInputCapture={() => themePersona.interrupt()}
+  >
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to main content</a>
     <aside className="sidebar"><Sidebar {...sidebarProps} searchRef={desktopSearchRef} onCollapse={() => setSidebarHidden(true)} /></aside>
     <dialog className="mobile-sidebar-dialog" ref={mobileSidebarRef} aria-label="Subjects and conversations" onKeyDown={keepFocusInDialog} onClick={event => { if (event.target === event.currentTarget) closeSidebar() }}><div className="sidebar mobile-sidebar"><Sidebar {...sidebarProps} mobile searchRef={mobileSearchRef} onCollapse={closeSidebar} /></div></dialog>
@@ -219,7 +228,7 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
         <div className="header-actions">
         {isTeacher && subject && !analytics && <button type="button" className="manage-subject-button" onClick={() => setEditor(subject)}>Edit subject</button>}
         {subject && !analytics && <button type="button" className={`icon-button bookmark-button${activeChat?.saved ? ' is-saved' : ''}`} aria-label={activeChat?.saved ? 'Unpin chat' : 'Pin chat'} aria-pressed={!!activeChat?.saved} disabled={pending} onClick={() => void toggleSaved(subject, projectId, activeChat, draft)}><Icon name="bookmark" /></button>}
-        <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setTheme(current => current === 'light' ? 'dark' : 'light')}>
+        <button type="button" className="icon-button theme-toggle" aria-label="Dark theme" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => { themePersona.switchedTheme(); setTheme(current => current === 'light' ? 'dark' : 'light') }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />}
           </svg>

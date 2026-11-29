@@ -38,6 +38,10 @@ in Analytics to exclude evidence before a chosen date, including later answers t
 presented before that date. This clears cached summaries and keeps student chats available;
 it does not erase the underlying records. Both actions require confirmation in a styled dialog. Chat pins are currently
 kept in workspace memory and reset on reload.
+Twenty consecutive theme-button activations unlock Yoda's voice for tutor replies in
+the current page, including project chats. Other clicks or typing interrupt an
+unfinished streak. The override lasts until a full page reload; the selected theme
+still persists normally.
 Replies and grading feedback support Markdown. Tutor feedback on an answer stays
 inside its practice question panel instead of adding a chat message.
 After a multiple-choice submission, the tutor explains the concept, correct answer,

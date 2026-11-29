@@ -69,10 +69,13 @@ class LLM:
 
     def complete(self, task: LLMTask, payload: dict) -> BaseModel:
         contract = TASK_CONTRACTS[task]
+        persona = self.settings.tutor_persona
+        if task == "tutor" and payload.get("tutor_persona") == "yoda":
+            persona = "yoda"
         messages = [
             {
                 "role": "system",
-                "content": instructions_for(task, self.settings.tutor_persona),
+                "content": instructions_for(task, persona),
             },
             {"role": "user", "content": json.dumps(payload, default=str)},
         ]
