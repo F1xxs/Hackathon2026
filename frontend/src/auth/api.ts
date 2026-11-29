@@ -1,3 +1,5 @@
+import { NGROK_BYPASS_HEADERS } from '../api/http'
+
 export type User = {
   id: string
   email: string
@@ -27,7 +29,7 @@ async function request(path: string, options: RequestInit = {}): Promise<unknown
       ...options,
       credentials: 'same-origin',
       signal: AbortSignal.any(signals),
-      headers: { 'Content-Type': 'application/json', ...options.headers },
+      headers: { 'Content-Type': 'application/json', ...NGROK_BYPASS_HEADERS, ...options.headers },
     })
   } catch (error) {
     if (options.signal?.aborted) throw error

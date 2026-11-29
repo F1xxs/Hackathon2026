@@ -1,3 +1,11 @@
+/**
+ * Harmless against a normal backend; skips ngrok's free-tier browser-warning
+ * interstitial when the backend is tunneled through it. Every direct fetch()
+ * to the API (not just apiRequest/apiUpload below) must spread this in, or
+ * that one call silently breaks under an ngrok tunnel.
+ */
+export const NGROK_BYPASS_HEADERS = { 'ngrok-skip-browser-warning': 'true' } as const
+
 export class ApiError extends Error {
   status: number
   code: string
@@ -22,9 +30,7 @@ export interface RequestOptions {
 
 /** JSON request/response. Attaches the session cookie and CSRF header automatically. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  // Harmless outside ngrok; skips its free-tier browser-warning interstitial
-  // when the backend is tunneled through it.
-  const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...NGROK_BYPASS_HEADERS }
   let body: BodyInit | undefined
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -62,7 +68,7 @@ export async function apiUpload<T>(
   csrfToken: string | undefined,
   signal?: AbortSignal,
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': 'true' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...NGROK_BYPASS_HEADERS }
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken
   let response: Response
   try {

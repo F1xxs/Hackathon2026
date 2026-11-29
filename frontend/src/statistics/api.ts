@@ -3,7 +3,7 @@
 
 import { buildMockActivity, buildMockTests } from './mockData'
 import { getSubjectMock, mockSubjects } from './mockSubjects'
-import { apiRequest } from '../api/http'
+import { apiRequest, NGROK_BYPASS_HEADERS } from '../api/http'
 import { browserTimezone } from './format'
 import type {
   AnalyticsResponse,
@@ -91,7 +91,7 @@ export async function fetchSubjects(options: RequestOptions = {}): Promise<Subje
     const search = new URLSearchParams({ limit: '100' })
     if (cursor) search.set('cursor', cursor)
     const response = await fetch(`/api/subjects?${search}`, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...NGROK_BYPASS_HEADERS },
       signal: options.signal,
     })
     if (!response.ok) throw await toError(response)
@@ -204,7 +204,7 @@ async function request<T>(
   const url = `/api/subjects/${encodeURIComponent(query.subjectId)}/${path}?${search}`
 
   const response = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...NGROK_BYPASS_HEADERS },
     signal: options.signal,
   })
   if (!response.ok) throw await toError(response)
