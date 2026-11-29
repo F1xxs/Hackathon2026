@@ -52,7 +52,19 @@ class TextHTMLParser(HTMLParser):
             self.in_title = True
         if tag in {"script", "style"}:
             self.hidden += 1
-        if tag in {"p", "div", "br", "li", "h1", "h2", "h3", "tr"}:
+        if tag in {
+            "p",
+            "div",
+            "br",
+            "li",
+            "h1",
+            "h2",
+            "h3",
+            "tr",
+            "pre",
+            "figure",
+            "figcaption",
+        }:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
@@ -90,10 +102,8 @@ def _reject_private_targets(hostname: str) -> None:
             raise LinkFetchError("This host resolves to a non-public address")
 
 
-def fetch_link_page(url: str) -> tuple[str, str]:
-    """Fetch an http(s) page and return its title and visible text. Teacher-submitted
-    URLs are untrusted input, so: no redirects (each hop would need the same
-    validation), a byte cap, and only text/html content types are accepted."""
+def fetch_link_markup(url: str) -> tuple[str, str]:
+    """Fetch bounded HTML/text with the shared public-host and redirect checks."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise LinkFetchError("Only http/https URLs can be fetched")
@@ -121,6 +131,12 @@ def fetch_link_page(url: str) -> tuple[str, str]:
             text = body.decode(response.encoding or "utf-8", errors="replace")
     except httpx.HTTPError as exc:
         raise LinkFetchError("Unable to fetch this URL") from exc
+    return text, content_type
+
+
+def fetch_link_page(url: str) -> tuple[str, str]:
+    """Fetch an http(s) page and return its title and visible text."""
+    text, content_type = fetch_link_markup(url)
     if "html" not in content_type.lower():
         return "", _clean_website_spacing(text)
     parser = TextHTMLParser()

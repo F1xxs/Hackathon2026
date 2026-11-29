@@ -10,7 +10,10 @@ QUESTION = (
     'and answerable here in text, with all required facts, scenario details and code included. '
     'Ask for a specific answer or explanation, never for implementing a project, testing an '
     'unseen implementation, or following a lab checklist. Replace any template placeholders '
-    'with concrete values. Do not reuse an exercise merely because it shares a broad topic.'
+    'with concrete values. Do not reuse an exercise merely because it shares a broad topic. '
+    'When a supplied source_images illustration directly supports the question, include its exact '
+    'URL in image_urls (a list of at most three URLs) and explain what to observe in question_text. '
+    'Never invent URLs or rely on image details not described by the supplied context.'
 )
 
 GRADE = (
@@ -43,6 +46,8 @@ EXTRACT_QUESTIONS = (
     'source_chunk_id (string from passages), topic_id (from topics, matching requested_topic_id '
     'when supplied), question_text, answer_type (single_choice or free_text), options [{id,text}] '
     '(empty for free_text), answer_key (correct option ID or null), rubric (grading criteria). '
+    'Optionally include image_urls (up to three exact URLs from source_images from the same source) '
+    'when they provide relevant context. Never invent a URL or depend on unverified visual details. '
     'Use supplied answers when available; otherwise derive accurate grading criteria. A rubric '
     'you derive is grading guidance, not a claim that the teacher provided an answer key.'
 )

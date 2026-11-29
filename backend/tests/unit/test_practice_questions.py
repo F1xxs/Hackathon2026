@@ -130,3 +130,27 @@ def test_repeated_and_template_questions_are_not_presented(monkeypatch):
 
     assert [q["question_text"] for q in selected] == [question(1)["question_text"]]
     assert save.call_count == 1
+
+
+def test_generated_question_keeps_only_available_source_images(monkeypatch):
+    save = Mock(side_effect=lambda conn, subject, item: item.model_dump())
+    monkeypatch.setattr("backend.services.practice_questions.save_question", save)
+    allowed = "/api/subjects/math/materials/example/images/original"
+    reply = TutorReply.model_validate(
+        {
+            "content": "Use the illustration.",
+            "teacher_question_ids": [],
+            "questions": [
+                {
+                    **question(1),
+                    "image_urls": [allowed, "https://example.com/invented.png"],
+                }
+            ],
+        }
+    )
+
+    selected = chat_questions(
+        Mock(), {"subject_id": "math"}, reply, [], image_urls={allowed}
+    )
+
+    assert selected[0]["image_urls"] == [allowed]

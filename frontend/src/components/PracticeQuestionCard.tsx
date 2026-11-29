@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import MarkdownContent from '../chat/MarkdownContent'
+import SourceIllustration from '../chat/SourceIllustration'
+import { useTextReveal } from '../chat/useTextReveal'
 import type { FormEvent } from 'react'
 import { explainAttempt, getTest, submitAttempt, newClientId } from '../tutor/api'
 import type { AnswerInput, Attempt, PublicQuestion } from '../tutor/types'
@@ -22,6 +24,8 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
   const [text, setText] = useState('')
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [pending, setPending] = useState(false)
+  const [newFeedback, setNewFeedback] = useState(false)
+  const [feedbackWave] = useTextReveal(attempt?.feedback?.length ?? 0, newFeedback)
   const [error, setError] = useState('')
   const [explaining, setExplaining] = useState(false)
   const [explained, setExplained] = useState(false)
@@ -41,7 +45,9 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
     setPending(true)
     setError('')
     try {
-      setAttempt(await submitAttempt(chatId, question.test_id, newClientId(), answer, csrfToken))
+      const result = await submitAttempt(chatId, question.test_id, newClientId(), answer, csrfToken)
+      setAttempt(result)
+      setNewFeedback(!!result.feedback)
       onAttempt()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to submit your answer. Please try again.')
@@ -53,7 +59,9 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
   async function refreshGrading() {
     try {
       const detail = await getTest(chatId, question.test_id)
-      setAttempt(detail.attempts.at(-1) ?? null)
+      const latest = detail.attempts.at(-1) ?? null
+      setAttempt(latest)
+      setNewFeedback(!!latest?.feedback)
       onAttempt()
     } catch { /* Keep showing the current state; the user can try again. */ }
   }
@@ -81,6 +89,7 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
   const shownText = answered ? attempt?.answer.text ?? '' : text
   return <div className="question-card">
     <p className="question-kind">{question.source.type === 'course_material' ? 'From your materials' : 'Practice question'}</p>
+    {question.image_urls?.map(url => <SourceIllustration key={url} src={url} alt="Context for this practice question" />)}
     <form onSubmit={submit}>
       {question.answer_type === 'single_choice' ? <div className="question-options" role="radiogroup" aria-label="Answer options">
         {question.options.map(option => <label className="question-option" key={option.id}>
@@ -93,7 +102,7 @@ export default function PracticeQuestionCard({ chatId, question, csrfToken, onAt
     </form>
     {answered && <div className={`question-result question-result-${attempt?.result ?? 'pending'}`}>
       <strong>{resultLabel(attempt?.result ?? null)}</strong>
-      {attempt?.feedback && <MarkdownContent>{attempt.feedback}</MarkdownContent>}
+      {attempt?.feedback && <MarkdownContent waveMsPerChar={feedbackWave}>{attempt.feedback}</MarkdownContent>}
       {attempt?.grading_status === 'pending' && <button type="button" className="text-button" onClick={refreshGrading}>Check grading</button>}
       {attempt?.grading_status === 'completed' && attempt.result !== 'correct' && !explained &&
         <button type="button" className="text-button" disabled={explaining} onClick={() => void explain()}>{explaining ? 'Asking…' : 'Explain'}</button>}

@@ -1,35 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import PracticeQuestionCard from './PracticeQuestionCard'
 import MarkdownContent from '../chat/MarkdownContent'
+import { useTextReveal } from '../chat/useTextReveal'
 import { BrandMark } from '../Icons'
 import type { Message } from '../study-data'
 import type { PublicQuestion } from '../tutor/types'
-
-const WAVE_MIN_CHARS_PER_SEC = 135
-const WAVE_MAX_MS = 1870 // long replies speed up to finish in about this time
-const WAVE_LETTER_MS = 560 // one letter's rise-and-settle, matches markdown.css
-
-/**
- * Plays the letter wave for a new reply, then returns to plain markdown so the
- * text reads and copies normally. The backend sends the whole reply at once.
- */
-function useWave(length: number, animate: boolean): [number | undefined, boolean] {
-  const [playing, setPlaying] = useState(() =>
-    animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const msPerChar = Math.min(1000 / WAVE_MIN_CHARS_PER_SEC, WAVE_MAX_MS / Math.max(1, length))
-  useEffect(() => {
-    if (!playing) return
-    const timer = window.setTimeout(() => setPlaying(false), length * msPerChar + WAVE_LETTER_MS)
-    return () => window.clearTimeout(timer)
-  }, [playing, length, msPerChar])
-  return [playing ? msPerChar : undefined, !playing]
-}
 
 export default function AssistantMessage({ message, referencedQuestion, chatId, csrfToken, onAttempt, entering = false }: {
   message: Message; referencedQuestion?: PublicQuestion; chatId: string; csrfToken: string; onAttempt: () => void; entering?: boolean
 }) {
   const text = message.test?.question_text ?? message.text
-  const [waveMsPerChar, revealed] = useWave(text.length, entering)
+  const [waveMsPerChar, revealed] = useTextReveal(text.length, entering)
   const articleRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const article = articleRef.current

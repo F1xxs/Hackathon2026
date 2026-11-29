@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator
 
-from backend.api.accounts import Input
+from backend.api.accounts import Input, JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH
 from backend.schemas.llm import GeneratedQuestion
 
 
@@ -20,6 +20,11 @@ class SeedSubject(Input):
     name: str = Field(min_length=1)
     teacher_id: str
     collection: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
+    join_code: str = Field(
+        min_length=JOIN_CODE_LENGTH,
+        max_length=JOIN_CODE_LENGTH,
+        pattern=f"^[{JOIN_CODE_ALPHABET}]+$",
+    )
 
 
 class Membership(Input):

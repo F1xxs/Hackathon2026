@@ -20,7 +20,8 @@
             "id": "subject_iot",
             "name": "Internet of Things",
             "teacher_id": "teacher_miroslav",
-            "collection": "subject_iot"
+            "collection": "subject_iot",
+            "join_code": "AAAAAA"
         }
     ],
     "memberships": [

@@ -82,6 +82,7 @@ class PublicQuestion(BaseModel):
     options: list[Option]
     source: QuestionSource
     presented_at: datetime
+    image_urls: list[str] = Field(default_factory=list)
 
 
 class Message(BaseModel):

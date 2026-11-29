@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.api.request_limits import MAX_UPLOAD_FILES_PER_REQUEST
 from backend.core.config import Settings
 from backend.schemas.knowledge import SearchRequest
 from backend.workers.indexer import IndexWorker
@@ -100,7 +101,10 @@ def test_roles_limits_and_validation(client: TestClient) -> None:
     response = client.post(
         "/api/knowledge/files",
         headers=ADMIN,
-        files=[("files", (f"{i}.txt", b"x")) for i in range(6)],
+        files=[
+            ("files", (f"{i}.txt", b"x"))
+            for i in range(MAX_UPLOAD_FILES_PER_REQUEST + 1)
+        ],
     )
     assert response.status_code == 400
     response = client.post(

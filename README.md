@@ -36,6 +36,13 @@ respected. Subject links open a subject, and separate controls fold its chat lis
 The sidebar keeps its slim scrollbar and the conversation keeps its own scrolling.
 Study actions fill an editable prompt in the composer; generation starts when you send it.
 Progress appears only in the requesting conversation.
+Short summaries explain the main ideas with context and examples, typically 350–550
+words for a broad lesson. Tutors can embed relevant source illustrations in replies
+and attach them to practice questions; generated process diagrams are labeled separately.
+Source images require subject access and are read from saved PNG/JPEG/WebP uploads,
+DOCX embedded images, or supported raster images on retrieved PDF pages. Vector-only
+PDF figures and unsupported image encodings are not extracted. No external image
+generation provider is required; generated visuals are structured process diagrams.
 
 Selecting a different connected project starts a new conversation. An existing chat
 can attach a project or remove its project through the selector, and older disconnected
@@ -118,9 +125,13 @@ Retain both lockfiles. Run `make -C backend help` for Python commands.
 Registration creates a student. Teachers create/edit subjects, upload sources,
 and share join codes;
 students enter a code to enroll. A newly created subject displays its code once.
-Teachers can extract HTML/text website sources in the editor, review the preview,
-and submit the extracted text as a study source. Fetches reject private network
-addresses, redirects, and oversized pages; pages requiring JavaScript are unsupported.
+Teachers can extract a website’s main article text and up to six PNG/JPEG/WebP
+illustrations in the editor, review the preview, and submit the snapshot as one study
+source. Images retain their original URL, alt text, captions, section headings and nearby
+text in the saved HTML source, so they remain available to retrieval and the tutor’s
+existing image flow. Image failures leave the main text available and appear in the preview.
+Fetches reject private network addresses, redirects, unsupported image formats and
+oversized responses; pages and images requiring JavaScript or login are unsupported.
 
 Demo data lives in one declarative file, [seed.json](backend/examples/seed.json).
 The seeder creates or updates the accounts, course enrollment, topics, material
@@ -145,7 +156,7 @@ process while the database and embedding provider are available.
 | Teacher, Miroslav | `teacher@example.com` | `SEED_TEACHER_PASSWORD` |
 | Student, Alex | `student@example.com` | `SEED_STUDENT_PASSWORD` |
 
-The seeded course is **Internet of Things**. Its three English lecture notes cover
+The seeded course is **Internet of Things**, with join code `AAAAAA`. Its three English lecture notes cover
 device settings and connectivity, MQTT, and the embedded web interface. The seed
 command waits until all three materials are indexed and searchable, so the configured
 embedding provider must be available. Rerunning it updates the specified accounts,

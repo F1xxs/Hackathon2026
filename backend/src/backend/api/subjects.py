@@ -1,9 +1,10 @@
 """Subject management using browser sessions and teacher ownership."""
 
 from typing import Annotated
+import re
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.api.accounts import CurrentUser, Input, require_role, subject_access
@@ -11,6 +12,7 @@ from backend.api.knowledge import Service
 from backend.core.helpers import database
 from backend.schemas.knowledge import DocumentPage
 from backend.schemas.tutor import Subject
+from backend.services.material_images import IMAGE_ERRORS, material_images
 
 router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
@@ -20,7 +22,7 @@ class SubjectInput(Input):
 
 
 class JoinCode(BaseModel):
-    join_code: str | None
+    join_code: str
 
 
 def public_subject(row: dict, teacher: dict) -> dict:
@@ -80,3 +82,40 @@ def remove_material(
         subject = subject_access(conn, subject_id, user, "teacher")
     service.delete(document_id, collection=subject["collection"], finished_only=True)
     return Response(status_code=204)
+
+
+@router.get("/{subject_id}/materials/{document_id}/images/{image_id}")
+def material_image(
+    subject_id: str,
+    document_id: UUID,
+    image_id: str,
+    request: Request,
+    user: CurrentUser,
+    service: Service,
+) -> Response:
+    with database(request).connection() as conn:
+        subject = subject_access(conn, subject_id, user)
+        row = conn.execute(
+            "SELECT filename FROM documents WHERE id=%s AND collection=%s AND status='ready' AND kind='file'",
+            (document_id, subject["collection"]),
+        ).fetchone()
+    match = re.fullmatch(
+        r"original|image-[0-5]|page-([1-9][0-9]{0,3})-([0-9]|[12][0-9]|3[01])", image_id
+    )
+    if not row or not match:
+        raise HTTPException(404, "Illustration not found")
+    pages = {int(match.group(1))} if match.group(1) else None
+    try:
+        images = material_images(
+            service.settings.storage_dir / str(document_id), row["filename"], pages
+        )
+        image = next((item for item in images if item.id == image_id), None)
+    except IMAGE_ERRORS:
+        image = None
+    if image is None:
+        raise HTTPException(404, "Illustration not found")
+    return Response(
+        image.data,
+        media_type=image.media_type,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )

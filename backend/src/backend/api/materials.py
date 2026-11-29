@@ -17,11 +17,8 @@ from backend.schemas.knowledge import (
     LinkResult,
     UploadResponse,
 )
-from backend.services.extraction import (
-    MAX_EXTRACTED_TEXT_CHARS,
-    LinkFetchError,
-    fetch_link_page,
-)
+from backend.services.extraction import MAX_EXTRACTED_TEXT_CHARS, LinkFetchError
+from backend.services.website_import import fetch_website
 from backend.services.knowledge import KnowledgeService
 
 router = APIRouter(
@@ -35,10 +32,10 @@ preview_router = APIRouter(prefix="/api/materials", tags=["materials"])
 def preview_link(
     body: LinkPreviewRequest, request: Request, user: CurrentUser
 ) -> LinkPreviewSuccess | LinkPreviewFailure:
-    """Extract a page for teacher review without creating a subject or material."""
+    """Snapshot main text and contextual images for review, without saving a source."""
     require_role(user, "teacher")
     try:
-        title, content = fetch_link_page(str(body.url))
+        title, content, images, warnings = fetch_website(str(body.url))
         content = content.replace("\x00", "").strip()
         if not content:
             raise LinkFetchError("No readable text was extracted from this page.")
@@ -47,7 +44,10 @@ def preview_link(
     except LinkFetchError as exc:
         return LinkPreviewFailure(message=str(exc))
     return LinkPreviewSuccess(
-        title=title or body.url.host or "Website source", content=content
+        title=title or body.url.host or "Website source",
+        content=content,
+        images=images,
+        warnings=warnings,
     )
 
 

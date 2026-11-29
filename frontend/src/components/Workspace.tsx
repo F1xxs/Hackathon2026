@@ -190,9 +190,22 @@ export default function Workspace({ user, csrfToken, onLogout }: { user: User; c
     requestAnimationFrame(() => composerRef.current?.focus())
   }
 
+  function startSubjectChat(target: Subject) {
+    if (pending) return
+    hintPromotion.invalidate()
+    setSubjectDrafts(current => ({ ...current, [target.id]: '' }))
+    setSelectedProject('')
+    setSearch('')
+    setActivity(null)
+    setReconnectId('')
+    mobileSidebarRef.current?.close()
+    window.location.hash = `/subject/${target.id}`
+    requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
   const openSubjectEditor = () => { mobileSidebarRef.current?.close(); setEditor('new') }
   const closeSidebar = () => mobileSidebarRef.current?.close()
-  const sidebarProps = { onDelete: setChatToDelete, deletingChatId, pending, subjects, user, chats, activeId: activeChat?.id, activeSubjectId: subject?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), onCreate: openSubjectEditor, analytics, catalogLoading: loading }
+  const sidebarProps = { onDelete: setChatToDelete, deletingChatId, pending, subjects, user, chats, activeId: activeChat?.id, activeSubjectId: subject?.id, search, onSearch: setSearch, onNavigate: closeSidebar, onSettings: () => settingsRef.current?.showModal(), onCreate: openSubjectEditor, onNewChat: startSubjectChat, analytics, catalogLoading: loading }
 
   if (loading) return <main className="auth-loading" role="status">Loading your workspace…</main>
 

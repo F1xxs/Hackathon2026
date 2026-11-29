@@ -7,6 +7,7 @@ import type { Subject as EditorSubject } from '../study-data'
 import { uploadMaterials as uploadFiles } from '../materials/api'
 import type { MaterialDocument, UploadResult } from '../materials/types'
 import type { Page, Subject, SubjectWithCode } from './types'
+import type { WebsiteImage } from './websiteSource'
 
 /** Teacher-only. The returned join_code is shown once; share it with students. */
 export function createSubject(name: string, csrfToken: string, signal?: AbortSignal): Promise<SubjectWithCode> {
@@ -86,10 +87,10 @@ export function removeMaterial(subjectId: string, documentId: string, csrfToken:
 }
 
 export type LinkPreview =
-  | { status: 'success'; title: string; content: string }
+  | { status: 'success'; title: string; content: string; images?: WebsiteImage[]; warnings?: string[] }
   | { status: 'failed' | 'unavailable'; message: string }
 
-/** Preview text without saving a subject or source.
+/** Preview main text and contextual image snapshots without saving a source.
  * POST /api/materials/link-preview { url } -> LinkPreview.
  */
 export async function previewLink(url: string, csrfToken: string, signal?: AbortSignal): Promise<LinkPreview> {

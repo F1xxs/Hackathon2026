@@ -7,6 +7,8 @@ import type { Subject } from '../study-data'
 import { getJoinCode, listMaterials, previewLink, removeMaterial, saveSubject, uploadMaterials } from './api'
 import type { LinkPreview, SourceFile } from './api'
 import './subjects.css'
+import { websiteSourceFile } from './websiteSource'
+import { Illustration } from '../chat/SourceIllustration'
 
 type LinkDraft = { id: string; title: string; url: string; preview?: LinkPreview | { status: 'checking' } }
 const newLink = (): LinkDraft => ({ id: crypto.randomUUID(), title: '', url: '' })
@@ -158,7 +160,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
       const failures: string[] = []
       const noteFile = text.trim() ? sourceFile(textTitle.trim(), text.trim()) : null
       const websiteFiles = pendingLinks.flatMap(link => link.preview?.status === 'success'
-        ? [{ link, file: sourceFile(link.title.trim() || new URL(link.url).hostname, `Source URL: ${link.url.trim()}\n\n${link.preview.content}`) }]
+        ? [{ link, file: websiteSourceFile(link.title.trim() || new URL(link.url).hostname, link.url.trim(), link.preview.content, link.preview.images) }]
         : [])
       const attachments = [...files, ...(noteFile ? [noteFile] : []), ...websiteFiles.map(item => item.file)]
       // All source types go in one upload batch, independent of the visible tab.
@@ -224,7 +226,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
               <p className="editor-description">Your text is saved as a TXT study source when you submit.</p>
             </div>
             <div className="source-entry" hidden={mode !== 'links'}>
-              <p className="editor-description">Extract text from web pages for the tutor’s knowledge base. Preview the extracted content, then submit to import it.</p>
+              <p className="editor-description">Extract the main text and illustrations from web pages. Images keep their captions, section headings and nearby text for future study. Preview the result, then submit to import it.</p>
               {links.map((link, index) => <div className="link-entry" key={link.id}>
                 <div className="link-entry-heading"><h4>Website {index + 1}</h4><button className="text-button" type="button" aria-label={`Remove website ${index + 1}`} onClick={() => removeLink(link.id)}>Remove</button></div>
                 <label htmlFor={`link-title-${link.id}`}>Source name <span className="field-optional">(optional)</span></label><input id={`link-title-${link.id}`} maxLength={500} value={link.title} onChange={event => changeLink(link.id, 'title', event.target.value)} placeholder="e.g. Cell biology" />
@@ -232,7 +234,7 @@ export default function SubjectEditor({ subject, csrfToken, onSaved, onClose }: 
                 <div className="link-extract-actions"><button className="manage-subject-button" type="button" disabled={!link.url.trim() || link.preview?.status === 'checking'} onClick={() => void extractLink(link)}>{link.preview?.status === 'checking' ? 'Extracting…' : 'Extract content'}</button>
                   {link.preview && <span className={`link-extract-status ${link.preview.status}`} role="status">{({ checking: 'Checking page…', success: 'Content extracted', failed: 'Extraction failed', unavailable: 'Import unavailable' })[link.preview.status]}</span>}
                 </div>
-                {link.preview?.status === 'success' ? <details className="link-preview"><summary>Preview extracted text ({link.preview.content.length.toLocaleString()} characters)</summary><pre>{link.preview.content}</pre></details>
+                {link.preview?.status === 'success' ? <details className="link-preview"><summary>Preview extracted content ({link.preview.content.length.toLocaleString()} characters, {link.preview.images?.length ?? 0} images)</summary><pre>{link.preview.content}</pre>{link.preview.images?.map((image, index) => <figure className="website-image-preview" key={`${image.source_url}-${index}`}><Illustration src={`data:${image.media_type};base64,${image.data_base64}`} alt={image.alt || image.caption || 'Website illustration'} /><figcaption>{image.heading && <strong>{image.heading}</strong>}{(image.caption || image.alt) && <span>{image.caption || image.alt}</span>}<p>{image.context}</p></figcaption></figure>)}{link.preview.warnings?.map(message => <p className="editor-description" key={message}>{message}</p>)}</details>
                   : link.preview && link.preview.status !== 'checking' && <p className="editor-description link-extract-message">{link.preview.message}</p>}
               </div>)}
               <button className="manage-subject-button" type="button" disabled={links.length >= 100} onClick={() => setLinks(current => [...current, newLink()])}>Add another website</button>

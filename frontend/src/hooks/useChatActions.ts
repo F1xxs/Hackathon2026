@@ -41,6 +41,7 @@ export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<
     try {
       const target = await ensureChat(subject, content.slice(0, 100), connectionId, activeChat, content)
       targetId = target.id
+      const previousIds = new Set(target.messages.map(message => message.id))
       const id = retry.current?.chatId === target.id && retry.current.content === content ? retry.current.id : crypto.randomUUID()
       retry.current = { chatId: target.id, content, id }
       localKey = crypto.randomUUID()
@@ -61,7 +62,8 @@ export function useChatActions(scope: string, setChats: Dispatch<SetStateAction<
         messages: rows
           ? rows.map(row => {
               const sentMessage = sent.find(item => item.id === row.id)
-              return sentMessage ? { ...asMessage(row), localKey: sentMessage.localKey, entering: true } : asMessage(row)
+              const existing = chat.messages.find(item => item.id === row.id)
+              return { ...existing, ...asMessage(row), localKey: sentMessage?.localKey ?? existing?.localKey, entering: !previousIds.has(row.id) || existing?.entering }
             })
           : [...chat.messages.filter(message => message.localKey !== localKey && !sent.some(item => item.id === message.id)), ...sent],
       } : chat))

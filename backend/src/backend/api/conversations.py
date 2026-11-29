@@ -1,6 +1,7 @@
 """Student-owned conversations and durable, idempotent practice attempts."""
 
 import logging
+import re
 from typing import Annotated, Literal
 
 from anyio import from_thread
@@ -33,6 +34,7 @@ from backend.schemas.tutor import (
 from backend.services.embeddings import EmbeddingError
 from backend.services.knowledge import KnowledgeService
 from backend.services.llm import LLM
+from backend.services.material_images import source_image_context
 from backend.services.practice_questions import save_question, teacher_questions, chat_questions, previous_questions
 from backend.schemas.llm import Grade
 
@@ -169,6 +171,8 @@ def context(
         (message["content"] for message in messages if message["role"] == "user"),
         chat["title"],
     )
+    summary = bool(re.search(r"\b(summary|summaries|summari[sz]e|overview|recap|zhrnutie|súhrn|prehľad)\b", query_override or query, re.IGNORECASE))
+    context_chars = 24000 if summary else 12000
     has_material = conn.execute(
         """SELECT 1 FROM documents d JOIN chunks c ON c.document_id=d.id
         WHERE d.collection=%s AND d.status='ready' LIMIT 1""",
@@ -180,19 +184,19 @@ def context(
                 SearchRequest(
                     query=(query_override or query)[:4000],
                     collection=subject["collection"],
-                    limit=8,
-                    max_context_chars=12000,
+                    limit=16 if summary else 8,
+                    max_context_chars=context_chars,
                     min_score=knowledge.settings.rag_min_score,
                 ),
                 connection=conn,
             )
             material = [bundle.context] if bundle.context else []
-            remaining_passage_chars = 12000
+            remaining_passage_chars = context_chars
             for hit in bundle.sources:
                 text = hit.chunk.text[:remaining_passage_chars]
                 remaining_passage_chars -= len(text)
                 if text:
-                    passages.append({"chunk_id": str(hit.chunk.id), "document_id": str(hit.chunk.document_id), "title": hit.title, "text": text})
+                    passages.append({"chunk_id": str(hit.chunk.id), "document_id": str(hit.chunk.document_id), "title": hit.title, "text": text, "page": hit.chunk.page})
         except EmbeddingError:
             raise ApiError(
                 502,
@@ -219,6 +223,7 @@ def context(
         "passages": passages,
         "topics": topics,
         "previous_questions": previous_questions(conn, chat),
+        "source_images": source_image_context(conn, chat, passages, knowledge.settings.storage_dir),
     }
 
 
@@ -544,7 +549,7 @@ def send_message(
                     generated = request.app.state.llm.complete("tutor", payload)
                 request.app.state.project_context.update(conn, chat, user["id"])
                 tests = []
-                for question in chat_questions(conn, chat, generated, candidates, payload["previous_questions"]):
+                for question in chat_questions(conn, chat, generated, candidates, payload["previous_questions"], {image["url"] for image in payload["source_images"]}):
                     tests.append(present(conn, chat, question, {}, None))
                 primary_test = tests[0] if tests else None
                 reply = conn.execute(
@@ -676,6 +681,8 @@ def new_test(
                 generated = request.app.state.llm.complete("question", payload)
                 if selected_topic and generated.topic_id != selected_topic:
                     raise ValueError("Wrong topic")
+                allowed_images = {image["url"] for image in payload["source_images"]}
+                generated = generated.model_copy(update={"image_urls": [url for url in generated.image_urls if url in allowed_images]})
                 question = save_question(conn, chat["subject_id"], generated)
             except (ValidationError, ValueError):
                 raise ApiError(

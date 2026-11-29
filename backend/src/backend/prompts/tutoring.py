@@ -239,8 +239,12 @@ SUMMARY_REQUESTS = (
     'definitions, how the ideas connect, essential steps or mechanisms, and consequential '
     'conditions, exceptions or distinctions supported by the supplied context. Compress wording '
     'and remove repetition and minor examples before dropping important concepts. For a broad '
-    'lesson, a short summary will often need 5-8 compact bullets or a few substantive paragraphs; '
-    'use fewer for a narrow topic and more when essential coverage requires it. Do not turn a '
+    'lesson, aim for roughly 350-550 words, arranged in 4-6 short sections with explanatory '
+    'paragraphs. Begin with what the topic is and why it matters. For each main idea, explain '
+    'what it means, how it works and how it relates to the other ideas. Include a small concrete '
+    'example or walkthrough when it clarifies the subject. A list of concept names or one-line '
+    'definitions is not a sufficient summary. Treat this as a compact lesson, not a glossary; '
+    'use less text for a genuinely narrow topic and more when essential coverage requires it. Do not turn a '
     'broad summary into a single fact or opening-topic teaser. Respect any explicit word, sentence '
     'or bullet count the student gives, prioritizing the most important information within it. '
     'Use clear Markdown with bold key terms and brief explanations, not a list of unexplained '
@@ -265,6 +269,29 @@ EXPLANATION_FORMATTING = (
 )
 
 
+VISUAL_EXPLANATIONS = (
+    ' Use visuals when they make a concept, mechanism or comparison easier to understand, '
+    'including in summaries and practice tests. source_images contains available authenticated '
+    'illustration URLs and nearby source text. Prefer a relevant source illustration when its '
+    'context supports its use; embed it in content with ![descriptive alt text](the exact supplied URL), '
+    'near a paragraph explaining what to notice. Do not invent image URLs or claim to have seen '
+    'details that are not described in the context. Never use filenames as captions. For a '
+    'practice question, put up to three relevant supplied URLs in image_urls and include the '
+    'scenario, what to observe, and the actual question in question_text. The answer must not '
+    'depend on visual details that are absent from the supplied evidence. Use visuals selectively, '
+    'not as decoration or as a substitute for an explanation. If no source illustration fits and '
+    'a process diagram would clarify the concept, create an original diagram in a fenced '
+    'study-diagram block inside content or question_text. Its content must be JSON with title '
+    '(string) and steps (2-8 objects with label and detail strings), for example: '
+    '{"title":"Message delivery","steps":[{"label":"Publisher","detail":"Sends a message to a topic."},'
+    '{"label":"Broker","detail":"Routes the message to subscribers."},'
+    '{"label":"Subscriber","detail":"Receives messages for its subscribed topics."}]}. '
+    'Use diagrams only for ordered flows; do not misrepresent parallel relationships as a sequence. '
+    'The interface labels these as generated diagrams, distinct from source illustrations. '
+    'Do not claim to generate photorealistic images or other unavailable assets.'
+)
+
+
 def tutor_instructions(persona: str) -> str:
     return (
         (SARCASTIC_TUTOR if persona == "sarcastic" else YODA_TUTOR if persona == "yoda" else TUTOR)
@@ -273,5 +300,6 @@ def tutor_instructions(persona: str) -> str:
         + ANSWER_FEEDBACK
         + SUMMARY_REQUESTS
         + EXPLANATION_FORMATTING
+        + VISUAL_EXPLANATIONS
         + OUTPUT_CONTRACT
     )

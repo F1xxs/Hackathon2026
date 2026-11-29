@@ -1,11 +1,13 @@
 from pathlib import Path
 
+import psycopg
+import pytest
 from pydantic import SecretStr
 
 from backend.core.config import Settings
 from backend.db.database import Database
 from backend.seeder import SeedData, SeedService
-from tests.helpers import AGENT
+from tests.helpers import AGENT, enroll, login_as
 
 
 def test_trusted_provisioning_and_restart_persistence(
@@ -38,6 +40,7 @@ def test_trusted_provisioning_and_restart_persistence(
                     "name": "Course",
                     "teacher_id": "t1",
                     "collection": "course",
+                    "join_code": "AAAAAA",
                 }
             ],
             "memberships": [{"subject_id": "sub_seed", "user_id": "s1"}],
@@ -46,12 +49,20 @@ def test_trusted_provisioning_and_restart_persistence(
     seeder = SeedService(client.app.state.knowledge.database, settings)
     seeder.apply(data, tmp_path)
     seeder.apply(data, tmp_path)
+    with client.app.state.knowledge.database.connection() as conn:
+        assert conn.execute(
+            "SELECT join_code FROM subjects WHERE id='sub_seed'"
+        ).fetchone()["join_code"] == "AAAAAA"
+        conn.execute("DELETE FROM memberships WHERE subject_id='sub_seed'")
     login = client.post(
         "/api/auth/login",
         json={"email": "student1@example.edu", "password": "student-password-123"},
         headers={"Origin": "http://testserver"},
     )
     assert login.status_code == 200
+    client.headers["X-CSRF-Token"] = login.json()["session"]["csrf_token"]
+    client.headers["Origin"] = "http://testserver"
+    assert client.post("/api/subjects/join", json={"code": "AAAAAA"}).status_code == 201
     assert client.get("/api/subjects").json()["items"][0]["id"] == "sub_seed"
     reopened = Database(settings)
     reopened.open()
@@ -102,6 +113,7 @@ def test_seed_indexes_materials_for_rag(
                     "name": "Internet of Things",
                     "teacher_id": "teacher",
                     "collection": "course",
+                    "join_code": "AAAAAA",
                 }
             ],
             "memberships": [{"subject_id": "course", "user_id": "student"}],
@@ -140,3 +152,24 @@ def test_seed_indexes_materials_for_rag(
     ).json()["hits"]
     assert hits
     assert hits[0]["title"] == "MQTT Communication"
+
+
+def test_missing_join_codes_are_backfilled_and_required(client):
+    enroll(client, login_as(client))
+    database = client.app.state.knowledge.database
+    with database.connection() as conn:
+        conn.execute("ALTER TABLE subjects ALTER COLUMN join_code DROP NOT NULL")
+        conn.execute("UPDATE subjects SET join_code=NULL WHERE id='sub_math'")
+    database.initialize()
+    with database.connection() as conn:
+        code = conn.execute(
+            "SELECT join_code FROM subjects WHERE id='sub_math'"
+        ).fetchone()["join_code"]
+        assert code and len(code) == 6
+        with pytest.raises(psycopg.errors.NotNullViolation), conn.transaction():
+            conn.execute("UPDATE subjects SET join_code=NULL WHERE id='sub_math'")
+    database.initialize()
+    with database.connection() as conn:
+        assert conn.execute(
+            "SELECT join_code FROM subjects WHERE id='sub_math'"
+        ).fetchone()["join_code"] == code

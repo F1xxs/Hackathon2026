@@ -19,6 +19,7 @@ class GeneratedQuestion(LLMOutput):
     options: list[Option] = Field(default_factory=list, max_length=10)
     answer_key: str | None = None
     rubric: str = Field(min_length=1, max_length=5000)
+    image_urls: list[str] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="after")
     def valid_answer(self) -> "GeneratedQuestion":
